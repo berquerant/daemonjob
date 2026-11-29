@@ -3,8 +3,9 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
-    '.github/workflows/lint.yml':
+    '.github/workflows/ci.yml':
         - 'actions/checkout@v7.0.1'
+        - 'berquerant/govulncheck-action@v1.0.4'
         - 'berquerant/reusable-workflows@v0.10.1'
     '.github/workflows/release.yml':
         - 'actions/cache@v6.1.0'
@@ -20,10 +21,6 @@ workflows:
     '.github/workflows/test-installer.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
-        - 'berquerant/reusable-workflows@v0.10.1'
-    '.github/workflows/test.yml':
-        - 'actions/checkout@v7.0.1'
-        - 'berquerant/govulncheck-action@v1.0.4'
         - 'berquerant/reusable-workflows@v0.10.1'
     '.github/workflows/update-version.yml':
         - 'actions/checkout@v7.0.1'
