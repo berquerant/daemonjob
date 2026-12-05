@@ -29,7 +29,7 @@ jobs:
       - name: Init
         uses: $/.github/actions/setup-init
       - name: Setup go
-        uses: berquerant/reusable-workflows/actions/setup-go@v0.10.1
+        uses: berquerant/reusable-workflows/actions/setup-go@v0.10.3
       - name: Run linters
         run: make lint
 
@@ -49,7 +49,7 @@ jobs:
       - name: Init
         uses: $/.github/actions/setup-init
       - name: Setup go
-        uses: berquerant/reusable-workflows/actions/setup-go@v0.10.1
+        uses: berquerant/reusable-workflows/actions/setup-go@v0.10.3
       - name: Running Tests
         run: make test
 
@@ -67,4 +67,4 @@ jobs:
   actions-lock-verify:
     permissions:
       contents: read # checkout repository and verify actions.lock
-    uses: berquerant/reusable-workflows/.github/workflows/actions-lock-verify.yml@v0.10.1
+    uses: berquerant/reusable-workflows/.github/workflows/actions-lock-verify.yml@v0.10.3
