@@ -73,7 +73,7 @@ jobs:
       - name: Init
         uses: $/.github/actions/setup-init
       - name: Setup go
-        uses: berquerant/reusable-workflows/actions/setup-go@v0.10.3
+        uses: berquerant/reusable-workflows/actions/setup-go@v0.11.0
         with:
           cache: false
       - name: Login to ghcr
@@ -83,7 +83,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Setup buildx
-        uses: berquerant/reusable-workflows/actions/setup-buildx@v0.10.3
+        uses: berquerant/reusable-workflows/actions/setup-buildx@v0.11.0
       - name: Install Cosign
         uses: sigstore/cosign-installer@v4.1.4
       - name: Build and push
@@ -122,7 +122,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Setup buildx
-        uses: berquerant/reusable-workflows/actions/setup-buildx@v0.10.3
+        uses: berquerant/reusable-workflows/actions/setup-buildx@v0.11.0
       - name: Install Cosign
         uses: sigstore/cosign-installer@v4.1.4
       - name: Create manifest
