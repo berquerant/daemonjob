@@ -56,6 +56,7 @@ First of all, you need to run `make init` to initialize the repository.
 - `make test` to run unit tests.
 - `make test-e2e` to run E2E tests.
 - `make local` to create a local cluster, deploy the manager and [samples](config/samples).
+- Every non-generated Go package directory must include a package-comment-only `doc.go` and a structured `README.md` explaining its contents (see [AGENTS.md](AGENTS.md)).
 
 **NOTE:** Run `make help` for more information on all potential `make` targets
 

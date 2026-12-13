@@ -118,3 +118,14 @@ cat my-manifests.yaml | daemonjobctl generate -nodes node-a,node-b
   2. Direct per-node `CronJob` definitions for each targeted node.
 - **Other Resources (Pass-through)**:
   - Any standard Kubernetes resources (e.g. `ConfigMap`, `Secret`) in the input stream are passed through untouched.
+
+## Package Structure
+
+| File | Responsibility |
+|---|---|
+| `doc.go` | Package-level command documentation. |
+| `main.go` | Subcommand dispatch (`version`, `skeleton`, `generate`), CLI flag parsing, stdin/file I/O, and delegation to `internal/daemonjobctl`. |
+
+## Related Packages
+
+- `internal/daemonjobctl`: Core skeleton generation, manifest simulation, YAML formatting, and golden test suite.

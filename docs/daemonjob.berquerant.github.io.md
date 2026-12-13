@@ -8,6 +8,7 @@
 
 Package v1 contains API Schema definitions for the daemonjob v1 API group.
 
+
 ### Resource Types
 - [DaemonCronJob](#daemoncronjob)
 - [DaemonCronJobList](#daemoncronjoblist)

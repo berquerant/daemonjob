@@ -60,6 +60,14 @@ When modifying CRD structs, specifications, or manifests, you MUST run the corre
 3. **Golden Test Files**:
    - When modifying `daemonjobctl` output specifications or templates, update golden files via `make golden`.
 
+### Go Package Documentation
+Every non-generated Go package directory (under `api/`, `cmd/`, `internal/`, and `test/`) MUST contain both:
+
+1. **`doc.go`**: Contains only the Apache 2.0 license header (`hack/boilerplate.go.txt`), a Go package doc comment (`// Package <name> ...` or `// Command <name> ...`), and the `package <name>` declaration. Keep package doc comments exclusively in `doc.go` rather than scattering them across other `.go` files.
+2. **`README.md`**: Explains the package's purpose, architectural role, key responsibilities/concepts, and file/component structure in a clear, structured prose format (starting with a concise overview, followed by responsibilities, package structure, and usage/testing or cross-package relationships).
+
+Whenever you add a new non-generated Go package or meaningfully change an existing package's responsibilities, create or update its `doc.go` and `README.md` accordingly.
+
 ---
 
 ## 4. Verification Protocols (Definition of Done)
@@ -82,6 +90,7 @@ make test-e2e    # Spawns local K0s cluster and executes full E2E suite
 ### Strict Quality Rules
 - **No Swallowing Errors**: Never delete test assertions or ignore failing linters to pass CI. Investigate root causes and fix them cleanly.
 - **License Headers**: All new Go files must include the license header specified in `hack/boilerplate.go.txt`.
+- **Package Documentation**: Every non-generated Go package directory must maintain a package-comment-only `doc.go` and a structured `README.md` explaining its contents.
 - **ShellCheck**: All shell script changes (`*.sh`) must pass `shellcheck` with zero warnings.
 
 ---
