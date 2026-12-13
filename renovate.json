@@ -7,24 +7,11 @@
     {
       "customType": "regex",
       "datasourceTemplate": "github-releases",
-      "depNameTemplate": "kubernetes-sigs/kustomize",
-      "managerFilePatterns": [
-        "/^.github/actions/setup-env/action.yml$/"
-      ],
-      "matchStrings": [
-        "KUSTOMIZE_VERSION=(?<currentValue>.*)"
-      ]
-    },
-    {
-      "customType": "regex",
-      "datasourceTemplate": "github-releases",
       "depNameTemplate": "golangci/golangci-lint",
       "managerFilePatterns": [
-        "/^.github/actions/setup-env/action.yml$/",
         "/^.custom-gcl.yml$/"
       ],
       "matchStrings": [
-        "GOLANGCI_LINT_VERSION=(?<currentValue>.*)",
         "# GOLANGCI_LINT\\s+version: (?<currentValue>.*)"
       ]
     },
@@ -42,89 +29,12 @@
     {
       "customType": "regex",
       "datasourceTemplate": "github-releases",
-      "depNameTemplate": "google/go-licenses",
-      "managerFilePatterns": [
-        "/^.github/actions/setup-env/action.yml$/"
-      ],
-      "matchStrings": [
-        "GO_LICENSES_VERSION=(?<currentValue>.*)"
-      ]
-    },
-    {
-      "customType": "regex",
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "arttor/helmify",
-      "managerFilePatterns": [
-        "/^.github/actions/setup-env/action.yml$/"
-      ],
-      "matchStrings": [
-        "HELMIFY_VERSION=(?<currentValue>.*)"
-      ]
-    },
-    {
-      "customType": "regex",
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "elastic/crd-ref-docs",
-      "managerFilePatterns": [
-        "/^.github/actions/setup-env/action.yml$/"
-      ],
-      "matchStrings": [
-        "CRD_REF_DOCS_VERSION=(?<currentValue>.*)"
-      ]
-    },
-    {
-      "customType": "regex",
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "helm/helm",
-      "managerFilePatterns": [
-        "/^.github/actions/setup-env/action.yml$/"
-      ],
-      "matchStrings": [
-        "HELM_VERSION=(?<currentValue>.*)"
-      ]
-    },
-    {
-      "customType": "regex",
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "dadav/helm-schema",
-      "managerFilePatterns": [
-        "/^.github/actions/setup-env/action.yml$/"
-      ],
-      "matchStrings": [
-        "HELM_SCHEMA_VERSION=(?<currentValue>.*)"
-      ]
-    },
-    {
-      "customType": "regex",
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "mikefarah/yq",
-      "managerFilePatterns": [
-        "/^.github/actions/setup-env/action.yml$/"
-      ],
-      "matchStrings": [
-        "YQ_VERSION=(?<currentValue>.*)"
-      ]
-    },
-    {
-      "customType": "regex",
-      "datasourceTemplate": "github-releases",
       "depNameTemplate": "cert-manager/cert-manager",
       "managerFilePatterns": [
-        "/^.github/actions/setup-env/action.yml$/"
+        "/^mise\\.toml$/"
       ],
       "matchStrings": [
-        "CERTMANAGER_VERSION=(?<currentValue>.*)"
-      ]
-    },
-    {
-      "customType": "regex",
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "koalaman/shellcheck",
-      "managerFilePatterns": [
-        "/^.github/actions/setup-env/action.yml$/"
-      ],
-      "matchStrings": [
-        "SHELLCHECK_VERSION=(?<currentValue>.*)"
+        "CERTMANAGER_VERSION = \"(?<currentValue>[^\"]+)\""
       ]
     }
   ],
@@ -145,26 +55,68 @@
       "automerge": true,
       "matchDepNames": [
         "golangci/golangci-lint",
+        "golangci-lint",
         "kubernetes-sigs/logtools",
-        "google/go-licenses",
-        "mikefarah/yq",
-        "koalaman/shellcheck"
+        "github.com/google/go-licenses/v2",
+        "yq",
+        "shellcheck"
       ],
       "matchUpdateTypes": [
         "minor"
       ]
     },
     {
+      "description": "Group golangci-lint across mise.toml and .custom-gcl.yml",
+      "groupName": "golangci-lint",
+      "matchDepNames": [
+        "golangci/golangci-lint",
+        "golangci-lint"
+      ]
+    },
+    {
+      "description": "Group Go version across go.mod and mise.toml",
+      "groupName": "go toolchain",
+      "matchManagers": [
+        "gomod",
+        "mise"
+      ],
+      "matchDepNames": [
+        "go"
+      ]
+    },
+    {
       "description": "Ignore go kubernetes dependencies (managed manually via playbook)",
       "enabled": false,
-      "matchManagers": ["gomod"],
-      "matchDepNames": ["/(sigs\\.)?k8s\\.io.+/"]
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepNames": [
+        "/(sigs\\.)?k8s\\.io.+/"
+      ]
+    },
+    {
+      "description": "Ignore Kubernetes-coupled mise tools (managed manually via playbook)",
+      "enabled": false,
+      "matchManagers": [
+        "mise"
+      ],
+      "matchDepNames": [
+        "kubectl",
+        "/^(go:)?sigs\\.k8s\\.io\\/(controller-tools\\/cmd\\/controller-gen|controller-runtime\\/tools\\/setup-envtest)$/"
+      ]
     },
     {
       "description": "Group go dependencies",
       "groupName": "go({{updateType}}) in {{#if packageFileDir}}{{packageFileDir}}{{else}}root{{/if}}",
-      "addLabels": ["go"],
-      "matchDatasources": ["go"],
+      "addLabels": [
+        "go"
+      ],
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDatasources": [
+        "go"
+      ],
       "matchDepNames": [
         "!/(sigs\\.)?k8s\\.io.+/"
       ]
