@@ -20,7 +20,6 @@ import (
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
@@ -92,13 +91,11 @@ func (d daemonCronJobControllerTest) reconcileNormalTest() ControllerTestContext
 
 				By("Creating a legacy ClusterRoleBinding and verifying reconcile cleans it up")
 				legacyCRB := &rbacv1.ClusterRoleBinding{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: namespace + "-" + resourceName + "-" + DaemonCronJobResourceSuffix,
-						Labels: map[string]string{
-							DaemonJobLabelDaemonCronJobName: resourceName,
-							DaemonJobLabelRole:              DaemonJobLabelRoleBroadcast,
-							DaemonJobLabelNamespace:         namespace,
-						},
+					Name: namespace + "-" + resourceName + "-" + DaemonCronJobResourceSuffix,
+					Labels: map[string]string{
+						DaemonJobLabelDaemonCronJobName: resourceName,
+						DaemonJobLabelRole:              DaemonJobLabelRoleBroadcast,
+						DaemonJobLabelNamespace:         namespace,
 					},
 					RoleRef: rbacv1.RoleRef{
 						APIGroup: rbacv1.GroupName,
