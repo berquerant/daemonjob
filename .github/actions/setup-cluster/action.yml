@@ -1,18 +1,16 @@
 name: Cluster Setup
 description: Set up cluster
 inputs:
-  cache-go:
+  cache-mise:
     required: false
     default: 'true'
 runs:
   using: "composite"
   steps:
-    - name: Init
-      uses: $/.github/actions/setup-init
-    - name: Setup go
-      uses: berquerant/reusable-workflows/actions/setup-go@v0.11.0
+    - name: Set up mise
+      uses: jdx/mise-action@v5.6.0
       with:
-        cache: ${{ inputs.cache-go }}
+        cache: ${{ inputs.cache-mise }}
     - name: Create cluster
       shell: bash
-      run: make create-cluster
+      run: mise run create-cluster

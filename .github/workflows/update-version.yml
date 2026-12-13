@@ -24,23 +24,21 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 0
-      - name: Init
-        uses: $/.github/actions/setup-init
+      - name: Set up mise
+        uses: jdx/mise-action@v5.6.0
+        with:
+          cache: false
       - name: Validate inputs
         env:
           VERSION: ${{ inputs.version }}
         run: ./hack/validate-version.sh "$VERSION"
-      - name: Setup go
-        uses: berquerant/reusable-workflows/actions/setup-go@v0.11.0
-        with:
-          cache: false
       - name: Update VERSION file
         env:
           VERSION: ${{ inputs.version }}
         run: |
           echo "$VERSION" > VERSION
       - name: Update manifests and charts
-        run: make chart
+        run: mise run chart
       - name: Create branch
         id: create-branch
         env:

@@ -7,9 +7,10 @@ inputs:
   load-images:
     required: false
     default: 'true'
-  docker-cache-dir:
+  restore-docker-cache:
     required: false
-  cache-go:
+    default: 'false'
+  cache-mise:
     required: false
     default: 'true'
   chart:
@@ -22,16 +23,16 @@ runs:
     - name: Setup cluster
       uses: $/.github/actions/setup-cluster
       with:
-        cache-go: ${{ inputs.cache-go }}
+        cache-mise: ${{ inputs.cache-mise }}
     - name: Cache docker local
       id: cache-docker-local
       uses: $/.github/actions/cache-docker-local
       with:
-        path: ${{ inputs.docker-cache-dir }}
+        path: ${{ env.DOCKER_CACHE_DIR }}
         restore-only: true
-      if: ${{ inputs.docker-cache-dir != '' }}
+      if: ${{ inputs.restore-docker-cache == 'true' }}
     - name: Setup buildx
-      uses: berquerant/reusable-workflows/actions/setup-buildx@v0.11.0
+      uses: berquerant/reusable-workflows/actions/setup-buildx@v0.11.1
       if: ${{ inputs.build-images == 'true' }}
     - name: Test manifest
       shell: bash
@@ -39,7 +40,7 @@ runs:
       env:
         SKIP_DOCKER_BUILD: ${{ inputs.build-images != 'true' }}
         SKIP_LOAD_IMAGE: ${{ inputs.load-images != 'true' }}
-      run: make test-manifest
+      run: mise run test-manifest
     - name: Test chart
       shell: bash
       if: ${{ inputs.chart != '' }}
@@ -47,5 +48,4 @@ runs:
         SKIP_DOCKER_BUILD: ${{ inputs.build-images != 'true' }}
         SKIP_LOAD_IMAGE: ${{ inputs.load-images != 'true' }}
         CHART: ${{ inputs.chart }}
-      run: make test-chart
-
+      run: mise run test-chart
