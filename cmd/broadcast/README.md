@@ -8,9 +8,9 @@ Instead of having the controller manager create worker Jobs directly, the operat
 
 ## Responsibilities
 
-- Parse standard `zap` logging flags (`--zap-*`) and initialize the `controller-runtime` logger.
+- Parse standard `zap` logging flags (`--zap-*`) and `--timeout` (default `5m`) and initialize the `controller-runtime` logger.
 - Load broadcast configuration from environment variables via `broadcast.LoadConfigFromEnv`.
-- Construct a Kubernetes client runner via `broadcast.NewRunner` and execute `runner.Run(ctx)`.
+- Construct a Kubernetes client runner via `broadcast.NewRunner` and execute `runner.Run(ctx)` with OS signal handling and bounded timeout.
 - Write fatal error messages to `/dev/termination-log` via `broadcast.WriteTerminationLog` and exit with status `1` so the controller can surface failure reasons in CRD status.
 
 ## Configuration
@@ -21,9 +21,9 @@ The binary is configured via environment variables injected into the broadcast J
 |---|---|---|
 | `SELF_NAME` | Yes | Name of the running broadcast `Job` (used to set owner references or correlation). |
 | `NAMESPACE` | Yes | Namespace of the originating `DaemonJob` or `DaemonCronJob`. |
-| `DAEMON_JOB_NAME` | Conditional | Name of the originating `DaemonJob` (either this or `DAEMON_CRON_JOB_NAME` must be set). |
-| `DAEMON_CRON_JOB_NAME` | Conditional | Name of the originating `DaemonCronJob` (either this or `DAEMON_JOB_NAME` must be set). |
-| `CONTROLLER_UID` | Optional | Controller UID label value used to link worker Jobs to the broadcast execution. |
+| `DAEMON_JOB_NAME` | Conditional | Name of the originating `DaemonJob` (either this or `DAEMON_CRONJOB_NAME` must be set). |
+| `DAEMON_CRONJOB_NAME` | Conditional | Name of the originating `DaemonCronJob` (either this or `DAEMON_JOB_NAME` must be set). |
+| `CONTROLLER_UID` | Yes | Controller UID label value used to link worker Jobs to the broadcast execution. |
 
 ## Package Structure
 

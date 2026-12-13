@@ -49,6 +49,7 @@ var (
 	setupLog = ctrl.Log.WithName("setup")
 
 	errInvalidBroadcastImage = errors.New("InvalidBroadcastImage")
+	errInvalidBroadcastRole  = errors.New("InvalidBroadcastRole")
 )
 
 func init() {
@@ -111,6 +112,14 @@ func main() {
 	}
 	if broadcastImageTag == "" {
 		setupLog.Error(errInvalidBroadcastImage, "broadcast-image-tag should not be empty!")
+		os.Exit(1)
+	}
+	if broadcastRole == "" {
+		setupLog.Error(errInvalidBroadcastRole, "broadcast-role should not be empty!")
+		os.Exit(1)
+	}
+	if broadcastNodeRole == "" {
+		setupLog.Error(errInvalidBroadcastRole, "broadcast-node-role should not be empty!")
 		os.Exit(1)
 	}
 	broadcastImage := broadcastImageRepository + ":" + broadcastImageTag

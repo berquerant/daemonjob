@@ -25,6 +25,7 @@ import (
 	"github.com/berquerant/daemonjob/internal/controller"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -61,6 +62,9 @@ func LoadConfigFromEnv() (*Config, error) {
 	}
 	if cfg.SelfName == "" {
 		return nil, fmt.Errorf("missing required environment variable: %s", controller.DaemonJobEnvSelfName)
+	}
+	if cfg.ControllerUID == "" {
+		return nil, fmt.Errorf("missing required environment variable: %s", controller.DaemonJobEnvControllerUid)
 	}
 	if cfg.DaemonJobName == "" && cfg.DaemonCronJobName == "" {
 		return nil, fmt.Errorf("either %s or %s must be specified", controller.DaemonJobEnvDaemonJobName, controller.DaemonJobEnvDaemonCronJobName)
@@ -159,14 +163,22 @@ func (r *Runner) Run(ctx context.Context) error {
 	for _, job := range workerJobs {
 		dryRunJob := job.DeepCopy()
 		if err := r.Client.Create(ctx, dryRunJob, client.DryRunAll); err != nil {
+			if apierrors.IsAlreadyExists(err) {
+				log.Info("Worker job already exists during dry-run; skipping", "job", job.Name)
+				continue
+			}
 			return fmt.Errorf("dry-run validation failed for worker job %s: %w", job.Name, err)
 		}
 	}
 
 	// Apply worker jobs
-	log.Info("Applying worker jobs for node(s) atomically", "count", len(workerJobs))
+	log.Info("Applying worker jobs for node(s)", "count", len(workerJobs))
 	for _, job := range workerJobs {
 		if err := r.Client.Create(ctx, job); err != nil {
+			if apierrors.IsAlreadyExists(err) {
+				log.Info("Worker job already exists; skipping", "job", job.Name)
+				continue
+			}
 			return fmt.Errorf("failed to create worker job %s: %w", job.Name, err)
 		}
 	}
@@ -280,14 +292,20 @@ func (r *Runner) BuildWorkerJob(nodeName string, daemonJobSpec *daemonjobv1.Daem
 	return workerJob
 }
 
+const maxTerminationLogBytes = 4095
+
 // WriteTerminationLog writes a failure message to /dev/termination-log if available, or logs via controller-runtime logger.
 func WriteTerminationLog(msg string) {
-	log.Error(fmt.Errorf("%s", msg), "Broadcast execution failed")
+	trimmed := strings.TrimSpace(msg)
+	log.Error(fmt.Errorf("%s", trimmed), "Broadcast execution failed")
+	if len(trimmed) > maxTerminationLogBytes {
+		trimmed = trimmed[:maxTerminationLogBytes]
+	}
 	f, err := os.OpenFile("/dev/termination-log", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
 	if err == nil {
 		defer func() {
 			_ = f.Close()
 		}()
-		_, _ = fmt.Fprintln(f, strings.TrimSpace(msg))
+		_, _ = fmt.Fprintln(f, trimmed)
 	}
 }

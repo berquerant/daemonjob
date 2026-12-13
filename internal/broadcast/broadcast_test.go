@@ -15,6 +15,7 @@
 package broadcast_test
 
 import (
+	"context"
 	"testing"
 
 	daemonjobv1 "github.com/berquerant/daemonjob/api/v1"
@@ -25,7 +26,11 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
 func TestLoadConfigFromEnv(t *testing.T) {
@@ -84,8 +89,20 @@ func TestLoadConfigFromEnv(t *testing.T) {
 			env: map[string]string{
 				controller.DaemonJobEnvSelfName:          "broadcast-1",
 				controller.DaemonJobEnvNamespace:         "test-ns",
+				controller.DaemonJobEnvControllerUid:     "uid-111",
 				controller.DaemonJobEnvDaemonJobName:     "",
 				controller.DaemonJobEnvDaemonCronJobName: "",
+			},
+			want:    nil,
+			wantErr: true,
+		},
+		{
+			name: "missing controller uid",
+			env: map[string]string{
+				controller.DaemonJobEnvSelfName:      "broadcast-1",
+				controller.DaemonJobEnvNamespace:     "test-ns",
+				controller.DaemonJobEnvControllerUid: "",
+				controller.DaemonJobEnvDaemonJobName: "dj-sample",
 			},
 			want:    nil,
 			wantErr: true,
@@ -308,4 +325,138 @@ func TestBuildWorkerJob(t *testing.T) {
 			tt.verifyFunc(t, job)
 		})
 	}
+}
+
+func TestRunnerRun(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, clientgoscheme.AddToScheme(scheme))
+	require.NoError(t, daemonjobv1.AddToScheme(scheme))
+
+	newBaseNodes := func() []client.Object {
+		return []client.Object{
+			&corev1.Node{
+				Name:   "node-a",
+				Labels: map[string]string{"pool": "workers"},
+			},
+			&corev1.Node{
+				Name:   "node-b",
+				Labels: map[string]string{"pool": "workers"},
+			},
+			&corev1.Node{
+				Name:   "node-c",
+				Labels: map[string]string{"pool": "other"},
+			},
+		}
+	}
+
+	t.Run("creates worker jobs for matching DaemonJob nodes and skips AlreadyExists", func(t *testing.T) {
+		dj := &daemonjobv1.DaemonJob{
+			Name:      "dj-1",
+			Namespace: "default",
+			Spec: daemonjobv1.DaemonJobSpec{
+				NodeSelector: map[string]string{"pool": "workers"},
+				JobTemplate: daemonjobv1.DaemonJobTemplateSpec{
+					Spec: batchv1.JobSpec{
+						Template: corev1.PodTemplateSpec{
+							Spec: corev1.PodSpec{
+								RestartPolicy: corev1.RestartPolicyNever,
+								Containers:    []corev1.Container{{Name: "main", Image: "busybox"}},
+							},
+						},
+					},
+				},
+			},
+		}
+		preExisting := &batchv1.Job{
+			Name:      "dj-1-dj-node-a",
+			Namespace: "default",
+		}
+		objs := append(newBaseNodes(), dj, preExisting)
+		c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objs...).Build()
+
+		runner := &broadcast.Runner{
+			Client: c,
+			Config: &broadcast.Config{
+				SelfName:      "dj-1-dj",
+				Namespace:     "default",
+				DaemonJobName: "dj-1",
+				ControllerUID: types.UID("uid-1"),
+			},
+		}
+		require.NoError(t, runner.Run(context.Background()))
+
+		var jobs batchv1.JobList
+		require.NoError(t, c.List(context.Background(), &jobs, client.InNamespace("default")))
+		assert.Len(t, jobs.Items, 2)
+	})
+
+	t.Run("creates worker jobs for DaemonCronJob", func(t *testing.T) {
+		dcj := &daemonjobv1.DaemonCronJob{
+			Name:      "dcj-1",
+			Namespace: "default",
+			Spec: daemonjobv1.DaemonCronJobSpec{
+				NodeSelector: map[string]string{"pool": "other"},
+				CronJobTemplate: daemonjobv1.DaemonCronJobTemplateSpec{
+					Spec: batchv1.CronJobSpec{
+						Schedule: "* * * * *",
+						JobTemplate: batchv1.JobTemplateSpec{
+							Spec: batchv1.JobSpec{
+								Template: corev1.PodTemplateSpec{
+									Spec: corev1.PodSpec{
+										RestartPolicy: corev1.RestartPolicyNever,
+										Containers:    []corev1.Container{{Name: "main", Image: "busybox"}},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		}
+		objs := append(newBaseNodes(), dcj)
+		c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objs...).Build()
+
+		runner := &broadcast.Runner{
+			Client: c,
+			Config: &broadcast.Config{
+				SelfName:          "dcj-1-dcj-12345",
+				Namespace:         "default",
+				DaemonCronJobName: "dcj-1",
+				ControllerUID:     types.UID("uid-2"),
+			},
+		}
+		require.NoError(t, runner.Run(context.Background()))
+
+		var jobs batchv1.JobList
+		require.NoError(t, c.List(context.Background(), &jobs, client.InNamespace("default")))
+		require.Len(t, jobs.Items, 1)
+		assert.Equal(t, "dcj-1-dcj-12345-node-c", jobs.Items[0].Name)
+	})
+
+	t.Run("succeeds with zero matching nodes", func(t *testing.T) {
+		dj := &daemonjobv1.DaemonJob{
+			Name:      "dj-none",
+			Namespace: "default",
+			Spec: daemonjobv1.DaemonJobSpec{
+				NodeSelector: map[string]string{"pool": "nonexistent"},
+			},
+		}
+		objs := append(newBaseNodes(), dj)
+		c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objs...).Build()
+
+		runner := &broadcast.Runner{
+			Client: c,
+			Config: &broadcast.Config{
+				SelfName:      "dj-none-dj",
+				Namespace:     "default",
+				DaemonJobName: "dj-none",
+				ControllerUID: types.UID("uid-3"),
+			},
+		}
+		require.NoError(t, runner.Run(context.Background()))
+
+		var jobs batchv1.JobList
+		require.NoError(t, c.List(context.Background(), &jobs, client.InNamespace("default")))
+		assert.Empty(t, jobs.Items)
+	})
 }
