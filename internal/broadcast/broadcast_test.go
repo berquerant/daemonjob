@@ -18,6 +18,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	daemonjobv1 "github.com/berquerant/daemonjob/api/v1"
 	"github.com/berquerant/daemonjob/internal/broadcast"
@@ -511,4 +512,18 @@ func TestWriteTerminationLog(t *testing.T) {
 		broadcast.WriteTerminationLog("short failure message")
 		broadcast.WriteTerminationLog(strings.Repeat("x", 5000))
 	})
+}
+
+func TestTruncateUTF8(t *testing.T) {
+	assert.Equal(t, "hello", broadcast.TruncateUTF8("hello", 10))
+	// Each Japanese rune is 3 bytes; 5 bytes must truncate cleanly to 1 rune (3 bytes).
+	got := broadcast.TruncateUTF8("あいう", 5)
+	assert.Equal(t, "あ", got)
+	assert.True(t, utf8.ValidString(got))
+	assert.LessOrEqual(t, len(got), 5)
+
+	// Mixed ASCII + 4-byte emoji at boundary.
+	got2 := broadcast.TruncateUTF8("ab🎉cd", 4)
+	assert.Equal(t, "ab", got2)
+	assert.True(t, utf8.ValidString(got2))
 }

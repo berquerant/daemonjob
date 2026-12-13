@@ -20,6 +20,7 @@ import (
 	"maps"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	daemonjobv1 "github.com/berquerant/daemonjob/api/v1"
 	"github.com/berquerant/daemonjob/internal/controller"
@@ -294,13 +295,23 @@ func (r *Runner) BuildWorkerJob(nodeName string, daemonJobSpec *daemonjobv1.Daem
 
 const maxTerminationLogBytes = 4095
 
+// TruncateUTF8 truncates s to at most maxBytes without splitting a multi-byte UTF-8 rune.
+func TruncateUTF8(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	n := maxBytes
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
 // WriteTerminationLog writes a failure message to /dev/termination-log if available, or logs via controller-runtime logger.
 func WriteTerminationLog(msg string) {
 	trimmed := strings.TrimSpace(msg)
 	log.Error(fmt.Errorf("%s", trimmed), "Broadcast execution failed")
-	if len(trimmed) > maxTerminationLogBytes {
-		trimmed = trimmed[:maxTerminationLogBytes]
-	}
+	trimmed = TruncateUTF8(trimmed, maxTerminationLogBytes)
 	f, err := os.OpenFile("/dev/termination-log", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
 	if err == nil {
 		defer func() {
