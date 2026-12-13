@@ -44,6 +44,8 @@ const (
 	DaemonJobEnvControllerUid       = "CONTROLLER_UID"
 	DaemonJobBroadcastContainerName = "broadcast"
 	DaemonJobResourceSuffix         = "dj"
+	MaxCronJobNameLength            = 52
+	MaxJobNameLength                = 63
 )
 
 func NewDaemonJobBroadcastArgs(daemonJob *daemonjobv1.DaemonJob, clusterRoleName, nodeClusterRoleName, image string) *DaemonJobBroadcastArgs {
@@ -77,8 +79,29 @@ func broadcastClusterRoleBindingName(namespace, name, suffix string) string {
 	return prefix + "-" + suffix + "-" + hash
 }
 
+// BoundedResourceName joins parts with "-" when the result fits within maxLen.
+// If it exceeds maxLen, it truncates the prefix and appends a 12-char deterministic
+// SHA-256 hex hash of the null-delimited parts so the result is always <= maxLen.
+func BoundedResourceName(maxLen int, parts ...string) string {
+	joined := strings.Trim(strings.Join(parts, "-"), "-.")
+	if len(joined) <= maxLen {
+		return joined
+	}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	hash := hex.EncodeToString(sum[:6])
+	if maxLen <= len(hash) {
+		return hash[:maxLen]
+	}
+	prefixLen := maxLen - len(hash) - 1
+	prefix := strings.Trim(joined[:prefixLen], "-.")
+	if prefix == "" {
+		return hash
+	}
+	return prefix + "-" + hash
+}
+
 func (a DaemonJobBroadcastArgs) ResourceName() string {
-	return a.DaemonJob.Name + "-" + DaemonJobResourceSuffix
+	return BoundedResourceName(MaxJobNameLength, a.DaemonJob.Name, DaemonJobResourceSuffix)
 }
 
 func (a DaemonJobBroadcastArgs) JobName() string {

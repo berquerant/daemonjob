@@ -26,18 +26,20 @@ import (
 
 func assertConditions(t *testing.T, want, got []metav1.Condition) {
 	type Cond struct {
-		Type    string
-		Status  metav1.ConditionStatus
-		Reason  string
-		Message string
+		Type               string
+		Status             metav1.ConditionStatus
+		Reason             string
+		Message            string
+		ObservedGeneration int64
 	}
 	var (
 		asCond = func(c metav1.Condition) Cond {
 			return Cond{
-				Type:    c.Type,
-				Status:  c.Status,
-				Reason:  c.Reason,
-				Message: c.Message,
+				Type:               c.Type,
+				Status:             c.Status,
+				Reason:             c.Reason,
+				Message:            c.Message,
+				ObservedGeneration: c.ObservedGeneration,
 			}
 		}
 		w = make([]Cond, len(want))
@@ -63,10 +65,11 @@ func TestStatus(t *testing.T) {
 		c []metav1.Condition
 		s *controller.Status
 	}
+	const observedGen int64 = 7
 	var (
 		newStatus = func() *Status {
 			var s Status
-			s.s = controller.NewStatus(&s.c, available, progressing, degraded, notFound)
+			s.s = controller.NewStatus(&s.c, available, progressing, degraded, notFound, observedGen)
 			return &s
 		}
 		newCondition = func(typ string, status metav1.ConditionStatus, reason, message string) metav1.Condition {
@@ -75,6 +78,7 @@ func TestStatus(t *testing.T) {
 			c.Status = status
 			c.Reason = reason
 			c.Message = message
+			c.ObservedGeneration = observedGen
 			return c
 		}
 	)
@@ -150,6 +154,7 @@ func TestStatus(t *testing.T) {
 		assertConditions(t, []metav1.Condition{
 			newCondition(available, metav1.ConditionFalse, notFound, ""),
 			newCondition(degraded, metav1.ConditionTrue, notFound, "NAME is not found"),
+			newCondition(progressing, metav1.ConditionFalse, notFound, ""),
 		}, s.c)
 	})
 
@@ -160,6 +165,7 @@ func TestStatus(t *testing.T) {
 			assertConditions(t, []metav1.Condition{
 				newCondition(available, metav1.ConditionTrue, "REASON", "MESSAGE"),
 				newCondition(degraded, metav1.ConditionFalse, "REASON", ""),
+				newCondition(progressing, metav1.ConditionFalse, "REASON", ""),
 			}, s.c)
 		})
 		t.Run("not ok", func(t *testing.T) {
@@ -168,6 +174,7 @@ func TestStatus(t *testing.T) {
 			assertConditions(t, []metav1.Condition{
 				newCondition(available, metav1.ConditionFalse, "REASON", ""),
 				newCondition(degraded, metav1.ConditionTrue, "REASON", "MESSAGE"),
+				newCondition(progressing, metav1.ConditionFalse, "REASON", ""),
 			}, s.c)
 		})
 	})

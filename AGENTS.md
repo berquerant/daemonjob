@@ -97,6 +97,8 @@ make test-e2e    # Spawns local K0s cluster and executes full E2E suite
 - **Safe `CreateOrUpdate` Mutation**: Always apply desired mutable fields (`Spec`, `Labels`, `Annotations`, `Subjects`) inside the `controllerutil.CreateOrUpdate` `MutateFn` callback rather than pre-populating `obj` beforehand, because `Get` overwrites `obj` on existing resources; guard immutable fields (e.g. `RoleRef`, `Job.Spec`) with `CreationTimestamp.IsZero()`.
 - **Defensive Map Cloning**: Never write into maps referenced from a CR's `Spec`/`Metadata` directly. Always `maps.Clone` and initialize `nil` maps before calling `maps.Copy`.
 - **AND-Composed `NodeAffinity` Pinning**: Because Kubernetes evaluates `NodeSelectorTerms` with OR semantics, node pinning (`metadata.name In [node]`) must be appended to `MatchFields` of every existing term (via `ApplyNodePinAffinity`) while preserving `PodAffinity` and `PodAntiAffinity`.
+- **Kubernetes Name Length Bounds**: Enforce the 52-character limit for `batch/v1.CronJob` names and 63-character limit for `batch/v1.Job` / DNS-1123 label values via `BoundedResourceName` so real cloud node names never fail resource creation.
+- **Complete Condition Lifecycle**: Always populate `ObservedGeneration` on `metav1.Condition`, return immediately after recording `NotFound` precondition failures, and transition `Progressing` to `False` when terminal (`Complete`/`Degraded`) states are reached.
 
 ---
 

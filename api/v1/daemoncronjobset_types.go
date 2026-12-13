@@ -98,21 +98,21 @@ type DaemonCronJobSetStatus struct {
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 	// The number of nodes that should be created the daemon cronjobs.
 	// +required
-	Desired int `json:"numberDesired"`
+	Desired int32 `json:"numberDesired"`
 	// The number of nodes that should be created the daemon cronjobs and have one or more of the daemon cronjobs available.
 	// +optional
-	Available int `json:"numberAvailable"`
+	Available int32 `json:"numberAvailable"`
 }
 
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:printcolumn:name="Schedule",type="string",JSONPath=".spec.cronJobTemplate.spec.schedule"
 // +kubebuilder:printcolumn:name="Timezone",type="string",JSONPath=".spec.cronJobTemplate.spec.timeZone"
-// +kubebuilder:printcolumn:name="Suspend",type="string",JSONPath=".spec.cronJobTemplate.spec.jobTemplate.suspend"
-// +kubebuilder:printcolumn:name="Containers",type="string",JSONPath=".spec.cronJobTemplate..spec.jobTemplate.spec.template.spec.containers[*].name"
+// +kubebuilder:printcolumn:name="Suspend",type="boolean",JSONPath=".spec.cronJobTemplate.spec.suspend"
+// +kubebuilder:printcolumn:name="Containers",type="string",JSONPath=".spec.cronJobTemplate.spec.jobTemplate.spec.template.spec.containers[*].name"
 // +kubebuilder:printcolumn:name="Images",type="string",JSONPath=".spec.cronJobTemplate.spec.jobTemplate.spec.template.spec.containers[*].image"
-// +kubebuilder:printcolumn:name="Desired",type="string",JSONPath=".status.numberDesired"
-// +kubebuilder:printcolumn:name="Available",type="string",JSONPath=".status.numberAvailable"
+// +kubebuilder:printcolumn:name="Desired",type="integer",JSONPath=".status.numberDesired"
+// +kubebuilder:printcolumn:name="Available",type="integer",JSONPath=".status.numberAvailable"
 
 // DaemonCronJobSet defines a set of CronJobs designed to run across all nodes in a cluster.
 // It generates one CronJob for each node based on the spec.cronJobTemplate.

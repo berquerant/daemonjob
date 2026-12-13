@@ -265,6 +265,7 @@ func (r *DaemonJobReconciler) updateStatus(ctx context.Context, daemonJob *daemo
 			daemonjobv1.TypeDaemonJobProgressing,
 			daemonjobv1.TypeDaemonJobDegraded,
 			daemonjobv1.ReasonReconciling,
+			daemonJob.Generation,
 		)
 		setState = func() {
 			state, ok := status.State()
@@ -287,25 +288,27 @@ func (r *DaemonJobReconciler) updateStatus(ctx context.Context, daemonJob *daemo
 			return err
 		}
 		status.SetNotFound("ServiceAccount")
+		return updateStatus()
 	}
 	if exist, err := Exist[*rbacv1.RoleBinding](ctx, r.Client, client.ObjectKeyFromObject(args.RoleBinding())); !exist {
 		if err != nil {
 			return err
 		}
 		status.SetNotFound("RoleBinding")
+		return updateStatus()
 	}
 	if exist, err := Exist[*rbacv1.ClusterRoleBinding](ctx, r.Client, client.ObjectKeyFromObject(args.ClusterRoleBinding())); !exist {
 		if err != nil {
 			return err
 		}
 		status.SetNotFound("ClusterRoleBinding")
+		return updateStatus()
 	}
 	if exist, err := Exist[*batchv1.Job](ctx, r.Client, client.ObjectKeyFromObject(args.Job())); !exist {
 		if err != nil {
 			return err
 		}
 		status.SetNotFound("Job")
-
 		return updateStatus()
 	}
 	//

@@ -57,7 +57,7 @@ type DaemonJobBroadcastJobSpec struct {
 	// If specified, these secrets will be passed to individual puller implementations for them to use.
 	// More info: https://kubernetes.io/docs/concepts/containers/images#specifying-imagepullsecrets-on-a-pod
 	// +optional
-	ImagePullSecrets []corev1.LocalObjectReference `json:"imgePullSecrets,omitempty"`
+	ImagePullSecrets []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
 	// NodeName indicates in which node this pod is scheduled.
 	// If empty, this pod is a candidate for scheduling by the scheduler defined in schedulerName.
 	// Once this field is set, the kubelet for this node becomes responsible for the lifecycle of this pod.

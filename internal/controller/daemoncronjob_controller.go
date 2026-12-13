@@ -244,6 +244,7 @@ func (r *DaemonCronJobReconciler) updateStatus(ctx context.Context, daemonCronJo
 			daemonjobv1.TypeDaemonCronJobAvailable, // unused
 			daemonjobv1.TypeDaemonCronJobDegraded,
 			daemonjobv1.ReasonReconciling,
+			daemonCronJob.Generation,
 		)
 		updateStatus = func() error {
 			return r.Status().Update(ctx, daemonCronJob)
@@ -259,25 +260,27 @@ func (r *DaemonCronJobReconciler) updateStatus(ctx context.Context, daemonCronJo
 			return err
 		}
 		status.SetNotFound("ServiceAccount")
+		return updateStatus()
 	}
 	if exist, err := Exist[*rbacv1.RoleBinding](ctx, r.Client, client.ObjectKeyFromObject(args.RoleBinding())); !exist {
 		if err != nil {
 			return err
 		}
 		status.SetNotFound("RoleBinding")
+		return updateStatus()
 	}
 	if exist, err := Exist[*rbacv1.ClusterRoleBinding](ctx, r.Client, client.ObjectKeyFromObject(args.ClusterRoleBinding())); !exist {
 		if err != nil {
 			return err
 		}
 		status.SetNotFound("ClusterRoleBinding")
+		return updateStatus()
 	}
 	if exist, err := Exist[*batchv1.CronJob](ctx, r.Client, client.ObjectKeyFromObject(args.CronJob())); !exist {
 		if err != nil {
 			return err
 		}
 		status.SetNotFound("CronJob")
-
 		return updateStatus()
 	}
 

@@ -177,7 +177,7 @@ func (r *Runner) Run(ctx context.Context) error {
 
 // BuildWorkerJob constructs a worker batchv1.Job for a specific target node.
 func (r *Runner) BuildWorkerJob(nodeName string, daemonJobSpec *daemonjobv1.DaemonJobSpec) *batchv1.Job {
-	jobName := fmt.Sprintf("%s-%s", r.Config.SelfName, nodeName)
+	jobName := controller.BoundedResourceName(controller.MaxJobNameLength, r.Config.SelfName, nodeName)
 
 	dJobTmpl := daemonJobSpec.JobTemplate
 	workerJob := &batchv1.Job{

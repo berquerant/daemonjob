@@ -172,6 +172,7 @@ func (r *DaemonCronJobSetReconciler) updateStatus(ctx context.Context, daemonCro
 			daemonjobv1.TypeDaemonCronJobSetDegraded, // unused
 			daemonjobv1.TypeDaemonCronJobSetDegraded,
 			daemonjobv1.ReasonReconciling,
+			daemonCronJobSet.Generation,
 		)
 		updateStatus = func() error {
 			return r.Status().Update(ctx, daemonCronJobSet)
@@ -182,13 +183,13 @@ func (r *DaemonCronJobSetReconciler) updateStatus(ctx context.Context, daemonCro
 	if err != nil {
 		return err
 	}
-	daemonCronJobSet.Status.Desired = len(nodeNames)
+	daemonCronJobSet.Status.Desired = int32(len(nodeNames))
 
 	cronJobs, err := ListDaemonCronJobSetCronJobs(ctx, r.Client, daemonCronJobSet.Namespace, daemonCronJobSet.Name)
 	if err != nil {
 		return err
 	}
-	daemonCronJobSet.Status.Available = len(cronJobs.Items)
+	daemonCronJobSet.Status.Available = int32(len(cronJobs.Items))
 
 	switch {
 	case daemonCronJobSet.Status.Desired < daemonCronJobSet.Status.Available:
@@ -212,32 +213,35 @@ func (r *DaemonCronJobSetReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			&corev1.Node{},
 			handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, obj client.Object) []reconcile.Request {
 				logger := logf.FromContext(ctx).WithValues("node", obj.GetName())
-
-				if !obj.GetDeletionTimestamp().IsZero() {
-					//
-					// Node is deleted.
-					//
-					logger.Info("Node deletion is detected!")
-					xs, err := ListDaemonCronJobSetCronJobsByNode(ctx, r.Client, obj.GetName())
-					if err != nil {
-						logger.Error(err, "Unable to list worker cronjobs by node")
-						return []reconcile.Request{}
-					}
-					var requests []reconcile.Request
-					for _, x := range xs.Items {
-						if daemonCronJobSetName, ok := x.Labels[DaemonJobLabelDaemonCronJobSetName]; ok {
-							requests = append(requests, reconcile.Request{
-								Namespace: x.Namespace,
-								Name:      daemonCronJobSetName,
-							})
-						}
-					}
-					logger.Info("Node deletion will trigger reconcile", "numberReconcile", len(requests))
-					return requests
+				logger.Info("Node deletion is detected!")
+				xs, err := ListDaemonCronJobSetCronJobsByNode(ctx, r.Client, obj.GetName())
+				if err != nil {
+					logger.Error(err, "Unable to list worker cronjobs by node")
+					return []reconcile.Request{}
 				}
-				//
-				// Node is added or updated.
-				//
+				var requests []reconcile.Request
+				for _, x := range xs.Items {
+					if daemonCronJobSetName, ok := x.Labels[DaemonJobLabelDaemonCronJobSetName]; ok {
+						requests = append(requests, reconcile.Request{
+							Namespace: x.Namespace,
+							Name:      daemonCronJobSetName,
+						})
+					}
+				}
+				logger.Info("Node deletion will trigger reconcile", "numberReconcile", len(requests))
+				return requests
+			}),
+			builder.WithPredicates(predicate.Funcs{
+				UpdateFunc:  func(_ event.UpdateEvent) bool { return false },
+				CreateFunc:  func(_ event.CreateEvent) bool { return false },
+				DeleteFunc:  func(_ event.DeleteEvent) bool { return true },
+				GenericFunc: func(_ event.GenericEvent) bool { return false },
+			}),
+		).
+		Watches(
+			&corev1.Node{},
+			handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, obj client.Object) []reconcile.Request {
+				logger := logf.FromContext(ctx).WithValues("node", obj.GetName())
 				logger.Info("Node addition or update is detected!")
 				xs, err := List[*daemonjobv1.DaemonCronJobSetList](ctx, r.Client)
 				if err != nil {
@@ -261,15 +265,9 @@ func (r *DaemonCronJobSetReconciler) SetupWithManager(mgr ctrl.Manager) error {
 					newLabels := e.ObjectNew.GetLabels()
 					return !reflect.DeepEqual(oldLabels, newLabels)
 				},
-				CreateFunc: func(_ event.CreateEvent) bool {
-					return true
-				},
-				DeleteFunc: func(_ event.DeleteEvent) bool {
-					return true
-				},
-				GenericFunc: func(_ event.GenericEvent) bool {
-					return false
-				},
+				CreateFunc:  func(_ event.CreateEvent) bool { return true },
+				DeleteFunc:  func(_ event.DeleteEvent) bool { return false },
+				GenericFunc: func(_ event.GenericEvent) bool { return false },
 			}),
 		).
 		Complete(r)

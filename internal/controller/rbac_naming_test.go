@@ -77,3 +77,28 @@ func TestBroadcastClusterRoleBindingName(t *testing.T) {
 		assert.Equal(t, "ClusterRole", crb.RoleRef.Kind)
 	})
 }
+
+func TestBoundedResourceName(t *testing.T) {
+	t.Run("keeps short names unchanged", func(t *testing.T) {
+		assert.Equal(t, "sample-node-1-dcjs", BoundedResourceName(MaxCronJobNameLength, "sample", "node-1", "dcjs"))
+		assert.Equal(t, "sample-dj-node-1", BoundedResourceName(MaxJobNameLength, "sample-dj", "node-1"))
+	})
+
+	t.Run("bounds long EKS-style node names to 52 chars for CronJob and 63 for Job without collisions", func(t *testing.T) {
+		nodeA := "ip-10-0-12-34.ap-northeast-1.compute.internal"
+		nodeB := "ip-10-0-12-35.ap-northeast-1.compute.internal"
+		cjA := BoundedResourceName(MaxCronJobNameLength, "my-cluster-maintenance", nodeA, DaemonCronJobSetResourceSuffix)
+		cjB := BoundedResourceName(MaxCronJobNameLength, "my-cluster-maintenance", nodeB, DaemonCronJobSetResourceSuffix)
+		assert.LessOrEqual(t, len(cjA), MaxCronJobNameLength)
+		assert.LessOrEqual(t, len(cjB), MaxCronJobNameLength)
+		assert.NotEqual(t, cjA, cjB)
+		assert.False(t, strings.HasPrefix(cjA, "-"))
+		assert.False(t, strings.HasSuffix(cjA, "-"))
+
+		jobA := BoundedResourceName(MaxJobNameLength, "my-cluster-maintenance-dcj-29845123", nodeA)
+		jobB := BoundedResourceName(MaxJobNameLength, "my-cluster-maintenance-dcj-29845123", nodeB)
+		assert.LessOrEqual(t, len(jobA), MaxJobNameLength)
+		assert.LessOrEqual(t, len(jobB), MaxJobNameLength)
+		assert.NotEqual(t, jobA, jobB)
+	})
+}

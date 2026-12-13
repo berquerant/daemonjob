@@ -77,7 +77,7 @@ func (a DaemonCronJobBroadcastArgs) fixCommonLabels(d map[string]string) {
 }
 
 func (a DaemonCronJobBroadcastArgs) ResourceName() string {
-	return a.DaemonCronJob.Name + "-" + DaemonCronJobResourceSuffix
+	return BoundedResourceName(MaxCronJobNameLength, a.DaemonCronJob.Name, DaemonCronJobResourceSuffix)
 }
 
 func (a DaemonCronJobBroadcastArgs) JobName() string {

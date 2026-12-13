@@ -48,7 +48,7 @@ func (a DaemonCronJobSetArgs) namespace() string {
 }
 
 func (a DaemonCronJobSetArgs) cronJobName(nodeName string) string {
-	return a.DaemonCronJobSet.Name + "-" + nodeName + "-" + DaemonCronJobSetResourceSuffix
+	return BoundedResourceName(MaxCronJobNameLength, a.DaemonCronJobSet.Name, nodeName, DaemonCronJobSetResourceSuffix)
 }
 
 func (a DaemonCronJobSetArgs) commonLabels(nodeName string) map[string]string {
