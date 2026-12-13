@@ -14,7 +14,7 @@ go_licenses() {
 }
 
 readonly ignore='--ignore "github.com/berquerant/daemonjob/"'
-readonly target='./cmd/controller'
+readonly target='./cmd/...'
 
 report() {
     go_licenses report "$target" $ignore --template="${d}/notice-template.md"

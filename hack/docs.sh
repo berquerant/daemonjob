@@ -21,7 +21,8 @@ gomodver() {
 }
 
 k8s_version() {
-  gomodver "sigs.k8s.io/controller-runtime"
+  # Convert k8s.io/api module version (e.g. v0.36.3) to Kubernetes docs version (e.g. 1.36).
+  gomodver "k8s.io/api" | sed -E 's/^v0\.([0-9]+)\..*/1.\1/'
 }
 
 # Needed to link to the standard resource documentation for a specific Kubernetes version.

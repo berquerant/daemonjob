@@ -139,6 +139,8 @@ func setTypeMeta(obj client.Object) {
 	switch v := obj.(type) {
 	case *corev1.ServiceAccount:
 		v.TypeMeta = metav1.TypeMeta{APIVersion: "v1", Kind: "ServiceAccount"}
+	case *rbacv1.RoleBinding:
+		v.TypeMeta = metav1.TypeMeta{APIVersion: "rbac.authorization.k8s.io/v1", Kind: "RoleBinding"}
 	case *rbacv1.ClusterRoleBinding:
 		v.TypeMeta = metav1.TypeMeta{APIVersion: "rbac.authorization.k8s.io/v1", Kind: "ClusterRoleBinding"}
 	case *batchv1.Job:

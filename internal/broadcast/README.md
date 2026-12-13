@@ -8,7 +8,7 @@ When the controller creates a broadcast `Job`, the container running `cmd/broadc
 
 ## Execution Flow
 
-1. **Load configuration (`LoadConfigFromEnv`)**: Reads `SELF_NAME`, `NAMESPACE`, `DAEMON_JOB_NAME` / `DAEMON_CRON_JOB_NAME`, and `CONTROLLER_UID` from the environment and verifies required fields.
+1. **Load configuration (`LoadConfigFromEnv`)**: Reads `SELF_NAME`, `NAMESPACE`, `DAEMON_JOB_NAME` / `DAEMON_CRONJOB_NAME`, and `CONTROLLER_UID` from the environment and verifies required fields.
 2. **Fetch source CR (`Runner.Run`)**: Fetches either the `DaemonJob` or `DaemonCronJob` in `NAMESPACE` and extracts `nodeSelector` and `jobTemplate`.
 3. **Discover target nodes**: Lists cluster `Node`s matching `nodeSelector` (or all nodes if empty). Exits cleanly when zero nodes match.
 4. **Build worker Jobs (`Runner.BuildWorkerJob`)**: Generates one `batch/v1.Job` per node with:

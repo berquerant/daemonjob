@@ -43,6 +43,28 @@ metadata:
   name: my-daemonjob-dj
   namespace: default
 ---
+# RoleBinding for the broadcast Job
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/component: broadcast
+    app.kubernetes.io/instance: my-daemonjob
+    app.kubernetes.io/managed-by: daemonjob-controller
+    app.kubernetes.io/name: daemonjob
+    daemonjob.berquerant.github.io/daemonjob-name: my-daemonjob
+    daemonjob.berquerant.github.io/role: broadcast
+  name: my-daemonjob-dj
+  namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: test-role
+subjects:
+- kind: ServiceAccount
+  name: my-daemonjob-dj
+  namespace: default
+---
 # ClusterRoleBinding for the broadcast Job
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -55,11 +77,11 @@ metadata:
     daemonjob.berquerant.github.io/daemonjob-name: my-daemonjob
     daemonjob.berquerant.github.io/namespace: default
     daemonjob.berquerant.github.io/role: broadcast
-  name: default-my-daemonjob-dj
+  name: default-my-daemonjob-dj-1b12727296c1
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: test-role
+  name: test-node-role
 subjects:
 - kind: ServiceAccount
   name: my-daemonjob-dj

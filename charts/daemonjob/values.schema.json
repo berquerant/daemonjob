@@ -21,6 +21,11 @@
           "title": "broadcastImageTag",
           "type": "string"
         },
+        "broadcastNodeRole": {
+          "default": "",
+          "title": "broadcastNodeRole",
+          "type": "string"
+        },
         "broadcastRole": {
           "default": "",
           "title": "broadcastRole",
@@ -236,6 +241,7 @@
         "affinity",
         "broadcastImageRepository",
         "broadcastImageTag",
+        "broadcastNodeRole",
         "broadcastRole",
         "manager",
         "nodeSelector",

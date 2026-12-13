@@ -38,9 +38,9 @@ import (
 // resources, and the per-node worker Jobs are included as Simulated (commented-out) resources.
 // For DaemonCronJobSet, all per-node CronJobs are Direct (no broadcast indirection).
 //
-// image and clusterRole are required for DaemonJob / DaemonCronJob broadcast resources;
+// image, clusterRole, and nodeClusterRole are required for DaemonJob / DaemonCronJob broadcast resources;
 // they are ignored for DaemonCronJobSet and pass-through resources.
-func Generate(raw []byte, nodes []string, image, clusterRole string) (*WriteResult, error) {
+func Generate(raw []byte, nodes []string, image, clusterRole, nodeClusterRole string) (*WriteResult, error) {
 	decoder := k8syaml.NewYAMLOrJSONDecoder(bytes.NewReader(raw), 4096)
 	combinedResult := &WriteResult{}
 
@@ -69,9 +69,9 @@ func Generate(raw []byte, nodes []string, image, clusterRole string) (*WriteResu
 		var res *WriteResult
 		switch v := obj.(type) {
 		case *daemonjobv1.DaemonJob:
-			res = generateDaemonJob(v, nodes, image, clusterRole)
+			res = generateDaemonJob(v, nodes, image, clusterRole, nodeClusterRole)
 		case *daemonjobv1.DaemonCronJob:
-			res = generateDaemonCronJob(v, nodes, image, clusterRole)
+			res = generateDaemonCronJob(v, nodes, image, clusterRole, nodeClusterRole)
 		case *daemonjobv1.DaemonCronJobSet:
 			res = generateDaemonCronJobSet(v, nodes)
 		case *unstructured.Unstructured:
@@ -141,14 +141,15 @@ func parseManifest(raw []byte) (any, error) {
 	}
 }
 
-// generateDaemonJob produces the broadcast resources (SA, CRB, broadcast Job) as Direct,
+// generateDaemonJob produces the broadcast resources (SA, RB, CRB, broadcast Job) as Direct,
 // and the per-node worker Jobs as Simulated.
-func generateDaemonJob(dj *daemonjobv1.DaemonJob, nodes []string, image, clusterRole string) *WriteResult {
-	args := controller.NewDaemonJobBroadcastArgs(dj, clusterRole, image)
+func generateDaemonJob(dj *daemonjobv1.DaemonJob, nodes []string, image, clusterRole, nodeClusterRole string) *WriteResult {
+	args := controller.NewDaemonJobBroadcastArgs(dj, clusterRole, nodeClusterRole, image)
 
 	direct := []AnnotatedResource{
 		{Comment: fmt.Sprintf("Source Custom Resource: DaemonJob/%s", dj.Name), Object: dj},
 		{Comment: "ServiceAccount for the broadcast Job", Object: args.ServiceAccount()},
+		{Comment: "RoleBinding for the broadcast Job", Object: args.RoleBinding()},
 		{Comment: "ClusterRoleBinding for the broadcast Job", Object: args.ClusterRoleBinding()},
 		{Comment: "Broadcast Job: spawns one worker Job per node at runtime", Object: args.Job()},
 	}
@@ -180,14 +181,15 @@ func generateDaemonJob(dj *daemonjobv1.DaemonJob, nodes []string, image, cluster
 	}
 }
 
-// generateDaemonCronJob produces the broadcast resources (SA, CRB, broadcast CronJob) as Direct,
+// generateDaemonCronJob produces the broadcast resources (SA, RB, CRB, broadcast CronJob) as Direct,
 // and the per-node worker Jobs that would be created on each cron trigger as Simulated.
-func generateDaemonCronJob(dcj *daemonjobv1.DaemonCronJob, nodes []string, image, clusterRole string) *WriteResult {
-	args := controller.NewDaemonCronJobBroadcastArgs(dcj, clusterRole, image)
+func generateDaemonCronJob(dcj *daemonjobv1.DaemonCronJob, nodes []string, image, clusterRole, nodeClusterRole string) *WriteResult {
+	args := controller.NewDaemonCronJobBroadcastArgs(dcj, clusterRole, nodeClusterRole, image)
 
 	direct := []AnnotatedResource{
 		{Comment: fmt.Sprintf("Source Custom Resource: DaemonCronJob/%s", dcj.Name), Object: dcj},
 		{Comment: "ServiceAccount for the broadcast CronJob", Object: args.ServiceAccount()},
+		{Comment: "RoleBinding for the broadcast CronJob", Object: args.RoleBinding()},
 		{Comment: "ClusterRoleBinding for the broadcast CronJob", Object: args.ClusterRoleBinding()},
 		{Comment: "Broadcast CronJob: on each trigger spawns a broadcast Job which creates per-node worker Jobs", Object: args.CronJob()},
 	}

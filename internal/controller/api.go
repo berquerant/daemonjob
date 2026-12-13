@@ -131,7 +131,7 @@ func ListWorkerJobsByNode(ctx context.Context, c client.Client, nodeName string)
 	return List[*batchv1.JobList](ctx, c, &client.ListOptions{
 		LabelSelector: labels.SelectorFromSet(map[string]string{
 			DaemonJobLabelRole: DaemonJobLabelRoleWorker,
-			DaemonJobLabelNode: nodeName,
+			DaemonJobLabelNode: BoundedLabelValue(nodeName),
 		}),
 	})
 }
@@ -164,7 +164,7 @@ func ListWorkerCronJobsByNode(ctx context.Context, c client.Client, nodeName str
 	return List[*batchv1.CronJobList](ctx, c, &client.ListOptions{
 		LabelSelector: labels.SelectorFromSet(map[string]string{
 			DaemonJobLabelRole: DaemonJobLabelRoleWorker,
-			DaemonJobLabelNode: nodeName,
+			DaemonJobLabelNode: BoundedLabelValue(nodeName),
 		}),
 	})
 }
@@ -173,7 +173,7 @@ func ListDaemonCronJobSetCronJobsByNode(ctx context.Context, c client.Client, no
 	xs, err := List[*batchv1.CronJobList](ctx, c, &client.ListOptions{
 		LabelSelector: labels.SelectorFromSet(map[string]string{
 			DaemonJobLabelRole: DaemonJobLabelRoleWorker,
-			DaemonJobLabelNode: nodeName,
+			DaemonJobLabelNode: BoundedLabelValue(nodeName),
 		}),
 	})
 	if err != nil {
@@ -226,6 +226,26 @@ func ListDaemonCronJobBroadcastClusterRoleBindings(ctx context.Context, c client
 	})
 }
 
+func ListDaemonJobBroadcastRoleBindings(ctx context.Context, c client.Client, namespace, daemonJobName string) (*rbacv1.RoleBindingList, error) {
+	return List[*rbacv1.RoleBindingList](ctx, c, &client.ListOptions{
+		Namespace: namespace,
+		LabelSelector: labels.SelectorFromSet(map[string]string{
+			DaemonJobLabelDaemonJobName: daemonJobName,
+			DaemonJobLabelRole:          DaemonJobLabelRoleBroadcast,
+		}),
+	})
+}
+
+func ListDaemonCronJobBroadcastRoleBindings(ctx context.Context, c client.Client, namespace, daemonCronJobName string) (*rbacv1.RoleBindingList, error) {
+	return List[*rbacv1.RoleBindingList](ctx, c, &client.ListOptions{
+		Namespace: namespace,
+		LabelSelector: labels.SelectorFromSet(map[string]string{
+			DaemonJobLabelDaemonCronJobName: daemonCronJobName,
+			DaemonJobLabelRole:              DaemonJobLabelRoleBroadcast,
+		}),
+	})
+}
+
 func Exist[T client.Object](ctx context.Context, c client.Client, key client.ObjectKey, opts ...client.GetOption) (bool, error) {
 	_, err := Get[T](ctx, c, key, opts...)
 	switch {
@@ -238,20 +258,18 @@ func Exist[T client.Object](ctx context.Context, c client.Client, key client.Obj
 	}
 }
 
-// CreateOrUpdate with SetControllerReference.
-func CreateOrUpdate(ctx context.Context, c client.Client, scheme *runtime.Scheme, owner metav1.Object, obj client.Object) error {
+// CreateOrUpdate creates or updates obj with SetControllerReference,
+// running mutate (if non-nil) after fetching any existing server state.
+func CreateOrUpdate(ctx context.Context, c client.Client, scheme *runtime.Scheme, owner metav1.Object, obj client.Object, mutate func() error) error {
 	_, err := ctrl.CreateOrUpdate(ctx, c, obj, func() error {
+		if mutate != nil {
+			if err := mutate(); err != nil {
+				return err
+			}
+		}
 		return ctrl.SetControllerReference(owner, obj, scheme)
 	})
 	return err
-}
-
-// Create with SetControllerReference.
-func Create(ctx context.Context, c client.Client, scheme *runtime.Scheme, owner metav1.Object, obj client.Object) error {
-	if err := c.Create(ctx, obj); err != nil {
-		return err
-	}
-	return ctrl.SetControllerReference(owner, obj, scheme)
 }
 
 func ContainsFinalizer(o client.Object, finalizer string) bool {

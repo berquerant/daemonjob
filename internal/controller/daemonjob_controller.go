@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 
@@ -46,9 +47,10 @@ import (
 // DaemonJobReconciler reconciles a DaemonJob object
 type DaemonJobReconciler struct {
 	client.Client
-	Scheme         *runtime.Scheme
-	BroadcastImage string
-	BroadcastRole  string
+	Scheme            *runtime.Scheme
+	BroadcastImage    string
+	BroadcastRole     string
+	BroadcastNodeRole string
 }
 
 const daemonJobReconcilerFinalizer = "daemonjobs.daemonjob.berquerant.github.io/finalizer"
@@ -61,18 +63,12 @@ const daemonJobReconcilerFinalizer = "daemonjobs.daemonjob.berquerant.github.io/
 // +kubebuilder:rbac:groups=batch,resources=jobs/status,verbs=get;watch
 // +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterrolebindings,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=rolebindings,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=pods/status,verbs=get;list
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
-// TODO(user): Modify the Reconcile function to compare the state specified by
-// the DaemonJob object against the actual cluster state, and then
-// perform operations to make the cluster state reflect the state specified by
-// the user.
-//
-// For more details, check Reconcile and its Result here:
-// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.23.3/pkg/reconcile
 func (r *DaemonJobReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	logger := logf.FromContext(ctx)
 
@@ -149,7 +145,7 @@ func (r *DaemonJobReconciler) deleteWorkerJobsOnNotExistNode(ctx context.Context
 	}
 	nodeNames := make([]string, len(nodes.Items))
 	for i, x := range nodes.Items {
-		nodeNames[i] = x.Name
+		nodeNames[i] = BoundedLabelValue(x.Name)
 	}
 
 	jobs, err := ListDaemonJobWorkerJobs(ctx, r.Client, daemonJob.Namespace, daemonJob.Name)
@@ -169,16 +165,16 @@ func (r *DaemonJobReconciler) deleteWorkerJobsOnNotExistNode(ctx context.Context
 }
 
 func (r *DaemonJobReconciler) broadcastArgs(daemonJob *daemonjobv1.DaemonJob) *DaemonJobBroadcastArgs {
-	return NewDaemonJobBroadcastArgs(daemonJob, r.BroadcastRole, r.BroadcastImage)
+	return NewDaemonJobBroadcastArgs(daemonJob, r.BroadcastRole, r.BroadcastNodeRole, r.BroadcastImage)
 }
 
 func (r *DaemonJobReconciler) applyJob(ctx context.Context, daemonJob *daemonjobv1.DaemonJob) error {
 	var (
 		logger         = logf.FromContext(ctx)
-		createOrUpdate = func(obj client.Object, kind string) error {
+		createOrUpdate = func(obj client.Object, kind string, mutate func() error) error {
 			l := logger.WithValues("kind", kind, "name", obj.GetName())
 
-			if err := CreateOrUpdate(ctx, r.Client, r.Scheme, daemonJob, obj); err != nil {
+			if err := CreateOrUpdate(ctx, r.Client, r.Scheme, daemonJob, obj, mutate); err != nil {
 				l.Error(err, "Unable to create or update")
 				return err
 			}
@@ -188,20 +184,84 @@ func (r *DaemonJobReconciler) applyJob(ctx context.Context, daemonJob *daemonjob
 		args = r.broadcastArgs(daemonJob)
 	)
 
-	if err := createOrUpdate(args.ServiceAccount(), "ServiceAccount"); err != nil {
+	desiredSA := args.ServiceAccount()
+	sa := &corev1.ServiceAccount{Name: desiredSA.Name, Namespace: desiredSA.Namespace}
+	if err := createOrUpdate(sa, "ServiceAccount", func() error {
+		sa.Labels = desiredSA.Labels
+		return nil
+	}); err != nil {
 		return err
 	}
+
+	desiredRB := args.RoleBinding()
+	rb := &rbacv1.RoleBinding{Name: desiredRB.Name, Namespace: desiredRB.Namespace}
+	if err := createOrUpdate(rb, "RoleBinding", func() error {
+		rb.Labels = desiredRB.Labels
+		rb.Subjects = desiredRB.Subjects
+		if rb.CreationTimestamp.IsZero() {
+			rb.RoleRef = desiredRB.RoleRef
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+
 	{
-		crb := args.ClusterRoleBinding()
+		desiredCRB := args.ClusterRoleBinding()
+		crb := &rbacv1.ClusterRoleBinding{Name: desiredCRB.Name}
 		l := logger.WithValues("kind", "ClusterRoleBinding", "name", crb.Name)
-		// Create ClusterRoleBinding if not exist.
-		if _, err := ctrl.CreateOrUpdate(ctx, r.Client, crb, nil); err != nil {
+		if _, err := ctrl.CreateOrUpdate(ctx, r.Client, crb, func() error {
+			crb.Labels = desiredCRB.Labels
+			crb.Subjects = desiredCRB.Subjects
+			if crb.CreationTimestamp.IsZero() {
+				crb.RoleRef = desiredCRB.RoleRef
+			}
+			return nil
+		}); err != nil {
 			l.Error(err, "Unable to create or update")
 			return err
 		}
 		l.Info("Created or updated")
+
+		// Clean up legacy/stale ClusterRoleBindings from pre-migration naming.
+		existingCRBs, err := ListDaemonJobClusterRoleBindings(ctx, r.Client, daemonJob.Namespace, daemonJob.Name)
+		if err != nil {
+			l.Error(err, "Unable to list ClusterRoleBindings for cleanup")
+			return err
+		}
+		for _, stale := range existingCRBs.Items {
+			if stale.Name == desiredCRB.Name {
+				continue
+			}
+			if err := r.Delete(ctx, &stale); err != nil && !apierrors.IsNotFound(err) {
+				logger.Error(err, "Unable to delete stale ClusterRoleBinding", "clusterrolebinding", stale.Name)
+				return err
+			}
+			logger.Info("Deleted stale ClusterRoleBinding", "clusterrolebinding", stale.Name)
+		}
 	}
-	if err := createOrUpdate(args.Job(), "Job"); err != nil {
+
+	desiredJob := args.Job()
+	job := &batchv1.Job{Name: desiredJob.Name, Namespace: desiredJob.Namespace}
+	if err := createOrUpdate(job, "Job", func() error {
+		if job.CreationTimestamp.IsZero() {
+			job.Labels = desiredJob.Labels
+			job.Annotations = desiredJob.Annotations
+			job.Spec = desiredJob.Spec
+			return nil
+		}
+		if job.Labels == nil {
+			job.Labels = map[string]string{}
+		}
+		maps.Copy(job.Labels, desiredJob.Labels)
+		if len(desiredJob.Annotations) > 0 {
+			if job.Annotations == nil {
+				job.Annotations = map[string]string{}
+			}
+			maps.Copy(job.Annotations, desiredJob.Annotations)
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	return nil
@@ -215,6 +275,7 @@ func (r *DaemonJobReconciler) updateStatus(ctx context.Context, daemonJob *daemo
 			daemonjobv1.TypeDaemonJobProgressing,
 			daemonjobv1.TypeDaemonJobDegraded,
 			daemonjobv1.ReasonReconciling,
+			daemonJob.Generation,
 		)
 		setState = func() {
 			state, ok := status.State()
@@ -237,19 +298,27 @@ func (r *DaemonJobReconciler) updateStatus(ctx context.Context, daemonJob *daemo
 			return err
 		}
 		status.SetNotFound("ServiceAccount")
+		return updateStatus()
+	}
+	if exist, err := Exist[*rbacv1.RoleBinding](ctx, r.Client, client.ObjectKeyFromObject(args.RoleBinding())); !exist {
+		if err != nil {
+			return err
+		}
+		status.SetNotFound("RoleBinding")
+		return updateStatus()
 	}
 	if exist, err := Exist[*rbacv1.ClusterRoleBinding](ctx, r.Client, client.ObjectKeyFromObject(args.ClusterRoleBinding())); !exist {
 		if err != nil {
 			return err
 		}
 		status.SetNotFound("ClusterRoleBinding")
+		return updateStatus()
 	}
 	if exist, err := Exist[*batchv1.Job](ctx, r.Client, client.ObjectKeyFromObject(args.Job())); !exist {
 		if err != nil {
 			return err
 		}
 		status.SetNotFound("Job")
-
 		return updateStatus()
 	}
 	//
@@ -330,7 +399,7 @@ func (r *DaemonJobReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&daemonjobv1.DaemonJob{}).
 		Named("daemonjob").
 		Owns(&corev1.ServiceAccount{}).
-		Owns(&rbacv1.ClusterRoleBinding{}).
+		Owns(&rbacv1.RoleBinding{}).
 		Watches(
 			&batchv1.Job{},
 			handler.EnqueueRequestsFromMapFunc(func(_ context.Context, obj client.Object) []reconcile.Request {

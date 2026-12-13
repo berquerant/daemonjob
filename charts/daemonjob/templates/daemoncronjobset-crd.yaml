@@ -22,10 +22,10 @@ spec:
     - jsonPath: .spec.cronJobTemplate.spec.timeZone
       name: Timezone
       type: string
-    - jsonPath: .spec.cronJobTemplate.spec.jobTemplate.suspend
+    - jsonPath: .spec.cronJobTemplate.spec.suspend
       name: Suspend
-      type: string
-    - jsonPath: .spec.cronJobTemplate..spec.jobTemplate.spec.template.spec.containers[*].name
+      type: boolean
+    - jsonPath: .spec.cronJobTemplate.spec.jobTemplate.spec.template.spec.containers[*].name
       name: Containers
       type: string
     - jsonPath: .spec.cronJobTemplate.spec.jobTemplate.spec.template.spec.containers[*].image
@@ -33,10 +33,10 @@ spec:
       type: string
     - jsonPath: .status.numberDesired
       name: Desired
-      type: string
+      type: integer
     - jsonPath: .status.numberAvailable
       name: Available
-      type: string
+      type: integer
     name: v1
     schema:
       openAPIV3Schema:
@@ -9387,9 +9387,11 @@ spec:
               numberAvailable:
                 description: The number of nodes that should be created the daemon cronjobs
                   and have one or more of the daemon cronjobs available.
+                format: int32
                 type: integer
               numberDesired:
                 description: The number of nodes that should be created the daemon cronjobs.
+                format: int32
                 type: integer
             required:
             - numberDesired

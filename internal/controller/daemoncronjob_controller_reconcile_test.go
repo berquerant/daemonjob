@@ -19,6 +19,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
@@ -71,6 +72,47 @@ func (d daemonCronJobControllerTest) reconcileNormalTest() ControllerTestContext
 				Expect(broadcastCronJob.Spec.Schedule).To(Equal(daemonCronJob.Spec.CronJobTemplate.Spec.Schedule))
 
 				d.expectChilrenCreated(daemonCronJob)
+
+				By("Updating DaemonCronJob schedule and reconciling again")
+				daemonCronJob.Spec.CronJobTemplate.Spec.Schedule = "*/10 * * * *"
+				Expect(k8sClient.Update(ctx, daemonCronJob)).To(Succeed())
+				_, err = controllerReconciler.Reconcile(ctx, reconcile.Request{
+					NamespacedName: namespacedName,
+				})
+				Expect(err).To(Succeed())
+
+				By("Should propagate updated schedule to existing broadcast CronJob")
+				broadcastCronJob, err = Get[*batchv1.CronJob](ctx, k8sClient, types.NamespacedName{
+					Namespace: namespace,
+					Name:      resourceName + "-" + DaemonCronJobResourceSuffix,
+				})
+				Expect(err).To(Succeed())
+				Expect(broadcastCronJob.Spec.Schedule).To(Equal("*/10 * * * *"))
+
+				By("Creating a legacy ClusterRoleBinding and verifying reconcile cleans it up")
+				legacyCRB := &rbacv1.ClusterRoleBinding{
+					Name: namespace + "-" + resourceName + "-" + DaemonCronJobResourceSuffix,
+					Labels: map[string]string{
+						DaemonJobLabelDaemonCronJobName: resourceName,
+						DaemonJobLabelRole:              DaemonJobLabelRoleBroadcast,
+						DaemonJobLabelNamespace:         namespace,
+					},
+					RoleRef: rbacv1.RoleRef{
+						APIGroup: rbacv1.GroupName,
+						Kind:     "ClusterRole",
+						Name:     d.broadcastRole().Name,
+					},
+				}
+				Expect(k8sClient.Create(ctx, legacyCRB)).To(Succeed())
+				_, err = controllerReconciler.Reconcile(ctx, reconcile.Request{
+					NamespacedName: namespacedName,
+				})
+				Expect(err).To(Succeed())
+
+				crbList, err := ListDaemonCronJobBroadcastClusterRoleBindings(ctx, k8sClient, namespace, resourceName)
+				Expect(err).To(Succeed())
+				Expect(crbList.Items).To(HaveLen(1))
+				Expect(crbList.Items[0].Name).NotTo(Equal(legacyCRB.Name))
 			})
 		},
 	}

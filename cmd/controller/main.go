@@ -49,6 +49,7 @@ var (
 	setupLog = ctrl.Log.WithName("setup")
 
 	errInvalidBroadcastImage = errors.New("InvalidBroadcastImage")
+	errInvalidBroadcastRole  = errors.New("InvalidBroadcastRole")
 )
 
 func init() {
@@ -71,6 +72,7 @@ func main() {
 	var broadcastImageRepository string
 	var broadcastImageTag string
 	var broadcastRole string
+	var broadcastNodeRole string
 	flag.StringVar(&metricsAddr, "metrics-bind-address", "0", "The address the metrics endpoint binds to. "+
 		"Use :8443 for HTTPS or :8080 for HTTP, or leave as 0 to disable the metrics service.")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
@@ -93,7 +95,9 @@ func main() {
 	flag.StringVar(&broadcastImageTag, "broadcast-image-tag",
 		os.Getenv("BROADCAST_IMAGE_TAG"), "The tag of the broadcast container image.")
 	flag.StringVar(&broadcastRole, "broadcast-role",
-		os.Getenv("BROADCAST_ROLE"), "The name of the ClusterRole of the broadcast container.")
+		os.Getenv("BROADCAST_ROLE"), "The name of the ClusterRole bound via RoleBinding for the broadcast container.")
+	flag.StringVar(&broadcastNodeRole, "broadcast-node-role",
+		os.Getenv("BROADCAST_NODE_ROLE"), "The name of the ClusterRole bound via ClusterRoleBinding for node read access.")
 	opts := zap.Options{
 		Development: true,
 	}
@@ -108,6 +112,14 @@ func main() {
 	}
 	if broadcastImageTag == "" {
 		setupLog.Error(errInvalidBroadcastImage, "broadcast-image-tag should not be empty!")
+		os.Exit(1)
+	}
+	if broadcastRole == "" {
+		setupLog.Error(errInvalidBroadcastRole, "broadcast-role should not be empty!")
+		os.Exit(1)
+	}
+	if broadcastNodeRole == "" {
+		setupLog.Error(errInvalidBroadcastRole, "broadcast-node-role should not be empty!")
 		os.Exit(1)
 	}
 	broadcastImage := broadcastImageRepository + ":" + broadcastImageTag
@@ -221,19 +233,21 @@ func main() {
 	}
 
 	if err := (&controller.DaemonJobReconciler{
-		Client:         mgr.GetClient(),
-		Scheme:         mgr.GetScheme(),
-		BroadcastImage: broadcastImage,
-		BroadcastRole:  broadcastRole,
+		Client:            mgr.GetClient(),
+		Scheme:            mgr.GetScheme(),
+		BroadcastImage:    broadcastImage,
+		BroadcastRole:     broadcastRole,
+		BroadcastNodeRole: broadcastNodeRole,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "daemonjob")
 		os.Exit(1)
 	}
 	if err := (&controller.DaemonCronJobReconciler{
-		Client:         mgr.GetClient(),
-		Scheme:         mgr.GetScheme(),
-		BroadcastImage: broadcastImage,
-		BroadcastRole:  broadcastRole,
+		Client:            mgr.GetClient(),
+		Scheme:            mgr.GetScheme(),
+		BroadcastImage:    broadcastImage,
+		BroadcastRole:     broadcastRole,
+		BroadcastNodeRole: broadcastNodeRole,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "daemoncronjob")
 		os.Exit(1)

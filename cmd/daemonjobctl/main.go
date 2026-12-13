@@ -27,8 +27,9 @@ import (
 )
 
 const (
-	defaultBroadcastImage = "ghcr.io/berquerant/daemonjob-broadcast:latest"
-	defaultClusterRole    = "daemonjob-broadcast-role"
+	defaultBroadcastImage  = "ghcr.io/berquerant/daemonjob/broadcast:latest"
+	defaultClusterRole     = "daemonjob-broadcast-role"
+	defaultNodeClusterRole = "daemonjob-broadcast-node-role"
 )
 
 func main() {
@@ -82,13 +83,15 @@ Flags for 'generate':
   -broadcast-image string
         Broadcast container image used for DaemonJob/DaemonCronJob (default: %s)
   -broadcast-role string
-        Broadcast ClusterRole name used for DaemonJob/DaemonCronJob (default: %s)
+        Broadcast ClusterRole name bound via RoleBinding for DaemonJob/DaemonCronJob (default: %s)
+  -broadcast-node-role string
+        Broadcast ClusterRole name bound via ClusterRoleBinding for node read access (default: %s)
 
 Examples:
   daemonjobctl skeleton daemonjob > my-daemonjob.yaml
   daemonjobctl generate -f my-daemonjob.yaml -nodes node1,node2,node3
   cat my-daemonjob.yaml | daemonjobctl generate -nodes node1,node2
-`, defaultBroadcastImage, defaultClusterRole)
+`, defaultBroadcastImage, defaultClusterRole, defaultNodeClusterRole)
 }
 
 func runVersion() {
@@ -138,7 +141,9 @@ func runGenerate(args []string) {
 	file := fs.String("f", "", "Input manifest YAML file (reads from stdin if omitted)")
 	nodes := fs.String("nodes", "", "Comma-separated list of node names (required)")
 	image := fs.String("broadcast-image", defaultBroadcastImage, "Broadcast container image")
-	role := fs.String("broadcast-role", defaultClusterRole, "Broadcast ClusterRole name")
+	role := fs.String("broadcast-role", defaultClusterRole, "Broadcast ClusterRole name bound via RoleBinding")
+	nodeRole := fs.String("broadcast-node-role", defaultNodeClusterRole,
+		"Broadcast ClusterRole name for node read access")
 
 	if err := fs.Parse(args); err != nil {
 		slog.Error("failed to parse flags", "err", err)
@@ -180,7 +185,7 @@ func runGenerate(args []string) {
 		}
 	}
 
-	result, err := daemonjobctl.Generate(raw, nodeList, *image, *role)
+	result, err := daemonjobctl.Generate(raw, nodeList, *image, *role, *nodeRole)
 	if err != nil {
 		slog.Error("failed to generate manifests", "err", err)
 		os.Exit(1)

@@ -20,11 +20,13 @@ import (
 	"maps"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	daemonjobv1 "github.com/berquerant/daemonjob/api/v1"
 	"github.com/berquerant/daemonjob/internal/controller"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -61,6 +63,9 @@ func LoadConfigFromEnv() (*Config, error) {
 	}
 	if cfg.SelfName == "" {
 		return nil, fmt.Errorf("missing required environment variable: %s", controller.DaemonJobEnvSelfName)
+	}
+	if cfg.ControllerUID == "" {
+		return nil, fmt.Errorf("missing required environment variable: %s", controller.DaemonJobEnvControllerUid)
 	}
 	if cfg.DaemonJobName == "" && cfg.DaemonCronJobName == "" {
 		return nil, fmt.Errorf("either %s or %s must be specified", controller.DaemonJobEnvDaemonJobName, controller.DaemonJobEnvDaemonCronJobName)
@@ -159,14 +164,22 @@ func (r *Runner) Run(ctx context.Context) error {
 	for _, job := range workerJobs {
 		dryRunJob := job.DeepCopy()
 		if err := r.Client.Create(ctx, dryRunJob, client.DryRunAll); err != nil {
+			if apierrors.IsAlreadyExists(err) {
+				log.Info("Worker job already exists during dry-run; skipping", "job", job.Name)
+				continue
+			}
 			return fmt.Errorf("dry-run validation failed for worker job %s: %w", job.Name, err)
 		}
 	}
 
 	// Apply worker jobs
-	log.Info("Applying worker jobs for node(s) atomically", "count", len(workerJobs))
+	log.Info("Applying worker jobs for node(s)", "count", len(workerJobs))
 	for _, job := range workerJobs {
 		if err := r.Client.Create(ctx, job); err != nil {
+			if apierrors.IsAlreadyExists(err) {
+				log.Info("Worker job already exists; skipping", "job", job.Name)
+				continue
+			}
 			return fmt.Errorf("failed to create worker job %s: %w", job.Name, err)
 		}
 	}
@@ -177,7 +190,7 @@ func (r *Runner) Run(ctx context.Context) error {
 
 // BuildWorkerJob constructs a worker batchv1.Job for a specific target node.
 func (r *Runner) BuildWorkerJob(nodeName string, daemonJobSpec *daemonjobv1.DaemonJobSpec) *batchv1.Job {
-	jobName := fmt.Sprintf("%s-%s", r.Config.SelfName, nodeName)
+	jobName := controller.BoundedResourceName(controller.MaxJobNameLength, r.Config.SelfName, nodeName)
 
 	dJobTmpl := daemonJobSpec.JobTemplate
 	workerJob := &batchv1.Job{
@@ -202,7 +215,7 @@ func (r *Runner) BuildWorkerJob(nodeName string, daemonJobSpec *daemonjobv1.Daem
 	maps.Copy(workerJob.Annotations, dJobTmpl.Metadata.Annotations)
 
 	// Standard labels
-	workerJob.Labels[controller.DaemonJobLabelNode] = nodeName
+	workerJob.Labels[controller.DaemonJobLabelNode] = controller.BoundedLabelValue(nodeName)
 	workerJob.Labels[controller.DaemonJobLabelRole] = controller.DaemonJobLabelRoleWorker
 	if r.Config.DaemonJobName != "" {
 		workerJob.Labels[controller.DaemonJobLabelDaemonJobName] = r.Config.DaemonJobName
@@ -237,29 +250,8 @@ func (r *Runner) BuildWorkerJob(nodeName string, daemonJobSpec *daemonjobv1.Daem
 
 	podSpec := &workerJob.Spec.Template.Spec
 
-	// NodeAffinity to target node
-	if podSpec.Affinity == nil {
-		podSpec.Affinity = &corev1.Affinity{}
-	}
-	if podSpec.Affinity.NodeAffinity == nil {
-		podSpec.Affinity.NodeAffinity = &corev1.NodeAffinity{}
-	}
-	if podSpec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution == nil {
-		podSpec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution = &corev1.NodeSelector{}
-	}
-
-	podSpec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms = append(
-		podSpec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms,
-		corev1.NodeSelectorTerm{
-			MatchFields: []corev1.NodeSelectorRequirement{
-				{
-					Key:      metav1.ObjectNameField,
-					Operator: corev1.NodeSelectorOpIn,
-					Values:   []string{nodeName},
-				},
-			},
-		},
-	)
+	// NodeAffinity to target node (ANDed with any existing NodeSelectorTerms)
+	podSpec.Affinity = controller.ApplyNodePinAffinity(podSpec.Affinity, nodeName)
 
 	// Node Tolerations (Default + Base Job Tolerations)
 	defaultTolerations := make([]corev1.Toleration, 0, 6+len(podSpec.Tolerations))
@@ -301,14 +293,30 @@ func (r *Runner) BuildWorkerJob(nodeName string, daemonJobSpec *daemonjobv1.Daem
 	return workerJob
 }
 
+const maxTerminationLogBytes = 4095
+
+// TruncateUTF8 truncates s to at most maxBytes without splitting a multi-byte UTF-8 rune.
+func TruncateUTF8(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	n := maxBytes
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
 // WriteTerminationLog writes a failure message to /dev/termination-log if available, or logs via controller-runtime logger.
 func WriteTerminationLog(msg string) {
-	log.Error(fmt.Errorf("%s", msg), "Broadcast execution failed")
+	trimmed := strings.TrimSpace(msg)
+	log.Error(fmt.Errorf("%s", trimmed), "Broadcast execution failed")
+	trimmed = TruncateUTF8(trimmed, maxTerminationLogBytes)
 	f, err := os.OpenFile("/dev/termination-log", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
 	if err == nil {
 		defer func() {
 			_ = f.Close()
 		}()
-		_, _ = fmt.Fprintln(f, strings.TrimSpace(msg))
+		_, _ = fmt.Fprintln(f, trimmed)
 	}
 }

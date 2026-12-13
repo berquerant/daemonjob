@@ -15,6 +15,8 @@
 package e2e
 
 import (
+	"slices"
+
 	"github.com/berquerant/daemonjob/internal/controller"
 	"github.com/berquerant/daemonjob/test/utils"
 
@@ -75,6 +77,12 @@ func daemonCronJobSamplesBeforeAddNode() utils.Testcase {
 					controller.DaemonJobLabelRole, controller.DaemonJobLabelRoleBroadcast,
 				).To(Succeed())
 
+				By("RoleBinding should be deleted")
+				utils.EventuallyNotFoundByLabelSelector(namespace, "rolebinding",
+					controller.DaemonJobLabelDaemonCronJobName, resourceName,
+					controller.DaemonJobLabelRole, controller.DaemonJobLabelRoleBroadcast,
+				).To(Succeed())
+
 				By("ClusterRoleBinding should be deleted")
 				utils.EventuallyNotFoundByLabelSelector("", "clusterrolebinding",
 					controller.DaemonJobLabelDaemonCronJobName, resourceName,
@@ -113,16 +121,25 @@ func daemonCronJobSamplesAfterAddNode() utils.Testcase {
 			var namespace = a.Namespace
 
 			It("Should successfully handle sample manifest", func() {
-				By("Worker Jobs should be created")
-				var workerJobNames []string
+				expectedNodes := []string{utils.NodeName(0), utils.NodeName(1)}
+
+				By("Worker Jobs should be created on each node")
+				workerJobNames := make([]string, len(expectedNodes))
 				Eventually(func(g Gomega) {
-					out, err := utils.GetDaemonCronJobWorkerJobs(namespace, resourceName)
-					g.Expect(err).To(Succeed())
-					g.Expect(out).To(HaveLen(2))
-					workerJobNames = out
+					for i, nodeName := range expectedNodes {
+						out, err := utils.GetNamesByLabelSelector(namespace, "job",
+							controller.DaemonJobLabelDaemonCronJobName, resourceName,
+							controller.DaemonJobLabelRole, controller.DaemonJobLabelRoleWorker,
+							controller.DaemonJobLabelNode, nodeName,
+						)
+						g.Expect(err).To(Succeed())
+						g.Expect(out).NotTo(BeEmpty())
+						slices.Sort(out)
+						workerJobNames[i] = out[len(out)-1]
+					}
 				}).To(Succeed())
 
-				By("Worker Jobs should be separate nodes")
+				By("Worker Jobs should be scheduled on separate nodes")
 				workerJobNodes := make([]string, len(workerJobNames))
 				Eventually(func(g Gomega) {
 					for i, name := range workerJobNames {
@@ -135,7 +152,8 @@ func daemonCronJobSamplesAfterAddNode() utils.Testcase {
 						workerJobNodes[i] = nodeName
 					}
 				}).To(Succeed())
-				Expect(workerJobNames[0]).NotTo(Equal(workerJobNames[1]))
+				Expect(workerJobNodes[0]).NotTo(Equal(workerJobNodes[1]))
+				Expect(workerJobNodes).To(ConsistOf(expectedNodes))
 
 				By("Worker Jobs should be completed")
 				for _, name := range workerJobNames {

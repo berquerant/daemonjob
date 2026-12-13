@@ -40,9 +40,10 @@ import (
 // DaemonCronJobReconciler reconciles a DaemonCronJob object
 type DaemonCronJobReconciler struct {
 	client.Client
-	Scheme         *runtime.Scheme
-	BroadcastImage string
-	BroadcastRole  string
+	Scheme            *runtime.Scheme
+	BroadcastImage    string
+	BroadcastRole     string
+	BroadcastNodeRole string
 }
 
 const daemonCronJobReconcilerFinalizer = "daemoncronjobs.daemonjob.berquerant.github.io/finalizer"
@@ -55,16 +56,10 @@ const daemonCronJobReconcilerFinalizer = "daemoncronjobs.daemonjob.berquerant.gi
 // +kubebuilder:rbac:groups=batch,resources=cronjobs/status,verbs=get;watch
 // +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterrolebindings,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=rolebindings,verbs=get;list;watch;create;update;patch;delete
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
-// TODO(user): Modify the Reconcile function to compare the state specified by
-// the DaemonCronJob object against the actual cluster state, and then
-// perform operations to make the cluster state reflect the state specified by
-// the user.
-//
-// For more details, check Reconcile and its Result here:
-// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.23.3/pkg/reconcile
 func (r *DaemonCronJobReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	logger := logf.FromContext(ctx)
 
@@ -142,7 +137,7 @@ func (r *DaemonCronJobReconciler) deleteWorkerJobsOnNotExistNode(ctx context.Con
 	}
 	nodeNames := make([]string, len(nodes.Items))
 	for i, x := range nodes.Items {
-		nodeNames[i] = x.Name
+		nodeNames[i] = BoundedLabelValue(x.Name)
 	}
 
 	jobs, err := ListDaemonCronJobWorkerJobs(ctx, r.Client, daemonCronJob.Namespace, daemonCronJob.Name)
@@ -162,16 +157,16 @@ func (r *DaemonCronJobReconciler) deleteWorkerJobsOnNotExistNode(ctx context.Con
 }
 
 func (r *DaemonCronJobReconciler) broadcastArgs(daemonCronJob *daemonjobv1.DaemonCronJob) *DaemonCronJobBroadcastArgs {
-	return NewDaemonCronJobBroadcastArgs(daemonCronJob, r.BroadcastRole, r.BroadcastImage)
+	return NewDaemonCronJobBroadcastArgs(daemonCronJob, r.BroadcastRole, r.BroadcastNodeRole, r.BroadcastImage)
 }
 
 func (r *DaemonCronJobReconciler) applyCronJob(ctx context.Context, daemonCronJob *daemonjobv1.DaemonCronJob) error {
 	var (
 		logger         = logf.FromContext(ctx)
-		createOrUpdate = func(obj client.Object, kind string) error {
+		createOrUpdate = func(obj client.Object, kind string, mutate func() error) error {
 			l := logger.WithValues("kind", kind, "name", obj.GetName())
 
-			if err := CreateOrUpdate(ctx, r.Client, r.Scheme, daemonCronJob, obj); err != nil {
+			if err := CreateOrUpdate(ctx, r.Client, r.Scheme, daemonCronJob, obj, mutate); err != nil {
 				l.Error(err, "Unable to create or update")
 				return err
 			}
@@ -181,20 +176,71 @@ func (r *DaemonCronJobReconciler) applyCronJob(ctx context.Context, daemonCronJo
 		args = r.broadcastArgs(daemonCronJob)
 	)
 
-	if err := createOrUpdate(args.ServiceAccount(), "ServiceAccount"); err != nil {
+	desiredSA := args.ServiceAccount()
+	sa := &corev1.ServiceAccount{Name: desiredSA.Name, Namespace: desiredSA.Namespace}
+	if err := createOrUpdate(sa, "ServiceAccount", func() error {
+		sa.Labels = desiredSA.Labels
+		return nil
+	}); err != nil {
 		return err
 	}
+
+	desiredRB := args.RoleBinding()
+	rb := &rbacv1.RoleBinding{Name: desiredRB.Name, Namespace: desiredRB.Namespace}
+	if err := createOrUpdate(rb, "RoleBinding", func() error {
+		rb.Labels = desiredRB.Labels
+		rb.Subjects = desiredRB.Subjects
+		if rb.CreationTimestamp.IsZero() {
+			rb.RoleRef = desiredRB.RoleRef
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+
 	{
-		crb := args.ClusterRoleBinding()
+		desiredCRB := args.ClusterRoleBinding()
+		crb := &rbacv1.ClusterRoleBinding{Name: desiredCRB.Name}
 		l := logger.WithValues("kind", "ClusterRoleBinding", "name", crb.Name)
-		// Create ClusterRoleBinding if not exist.
-		if _, err := ctrl.CreateOrUpdate(ctx, r.Client, crb, nil); err != nil {
+		if _, err := ctrl.CreateOrUpdate(ctx, r.Client, crb, func() error {
+			crb.Labels = desiredCRB.Labels
+			crb.Subjects = desiredCRB.Subjects
+			if crb.CreationTimestamp.IsZero() {
+				crb.RoleRef = desiredCRB.RoleRef
+			}
+			return nil
+		}); err != nil {
 			l.Error(err, "Unable to create or update")
 			return err
 		}
 		l.Info("Created or updated")
+
+		// Clean up legacy/stale ClusterRoleBindings from pre-migration naming.
+		existingCRBs, err := ListDaemonCronJobClusterRoleBindings(ctx, r.Client, daemonCronJob.Namespace, daemonCronJob.Name)
+		if err != nil {
+			l.Error(err, "Unable to list ClusterRoleBindings for cleanup")
+			return err
+		}
+		for _, stale := range existingCRBs.Items {
+			if stale.Name == desiredCRB.Name {
+				continue
+			}
+			if err := r.Delete(ctx, &stale); err != nil && !apierrors.IsNotFound(err) {
+				logger.Error(err, "Unable to delete stale ClusterRoleBinding", "clusterrolebinding", stale.Name)
+				return err
+			}
+			logger.Info("Deleted stale ClusterRoleBinding", "clusterrolebinding", stale.Name)
+		}
 	}
-	if err := createOrUpdate(args.CronJob(), "CronJob"); err != nil {
+
+	desiredCJ := args.CronJob()
+	cj := &batchv1.CronJob{Name: desiredCJ.Name, Namespace: desiredCJ.Namespace}
+	if err := createOrUpdate(cj, "CronJob", func() error {
+		cj.Labels = desiredCJ.Labels
+		cj.Annotations = desiredCJ.Annotations
+		cj.Spec = desiredCJ.Spec
+		return nil
+	}); err != nil {
 		return err
 	}
 	return nil
@@ -208,6 +254,7 @@ func (r *DaemonCronJobReconciler) updateStatus(ctx context.Context, daemonCronJo
 			daemonjobv1.TypeDaemonCronJobAvailable, // unused
 			daemonjobv1.TypeDaemonCronJobDegraded,
 			daemonjobv1.ReasonReconciling,
+			daemonCronJob.Generation,
 		)
 		updateStatus = func() error {
 			return r.Status().Update(ctx, daemonCronJob)
@@ -223,19 +270,27 @@ func (r *DaemonCronJobReconciler) updateStatus(ctx context.Context, daemonCronJo
 			return err
 		}
 		status.SetNotFound("ServiceAccount")
+		return updateStatus()
+	}
+	if exist, err := Exist[*rbacv1.RoleBinding](ctx, r.Client, client.ObjectKeyFromObject(args.RoleBinding())); !exist {
+		if err != nil {
+			return err
+		}
+		status.SetNotFound("RoleBinding")
+		return updateStatus()
 	}
 	if exist, err := Exist[*rbacv1.ClusterRoleBinding](ctx, r.Client, client.ObjectKeyFromObject(args.ClusterRoleBinding())); !exist {
 		if err != nil {
 			return err
 		}
 		status.SetNotFound("ClusterRoleBinding")
+		return updateStatus()
 	}
 	if exist, err := Exist[*batchv1.CronJob](ctx, r.Client, client.ObjectKeyFromObject(args.CronJob())); !exist {
 		if err != nil {
 			return err
 		}
 		status.SetNotFound("CronJob")
-
 		return updateStatus()
 	}
 
@@ -249,7 +304,7 @@ func (r *DaemonCronJobReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&daemonjobv1.DaemonCronJob{}).
 		Named("daemoncronjob").
 		Owns(&corev1.ServiceAccount{}).
-		Owns(&rbacv1.ClusterRoleBinding{}).
+		Owns(&rbacv1.RoleBinding{}).
 		Owns(&batchv1.CronJob{}).
 		Watches(
 			&corev1.Node{},

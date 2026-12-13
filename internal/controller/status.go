@@ -27,11 +27,12 @@ import (
 )
 
 type Status struct {
-	conditions      *[]metav1.Condition
-	typeAvailable   string
-	typeProgressing string
-	typeDegraded    string
-	reasonNotFound  string
+	conditions         *[]metav1.Condition
+	typeAvailable      string
+	typeProgressing    string
+	typeDegraded       string
+	reasonNotFound     string
+	observedGeneration int64
 }
 
 // NewStatus returns a new Status that writes the conditions.
@@ -40,13 +41,15 @@ type Status struct {
 // - typeProgressing means the resource is being created or update
 // - typeDegraded means the resources failed to reach or maintain its desired state
 // - reasonNotFound is the reason when the resource is not found
-func NewStatus(conditions *[]metav1.Condition, typeAvailable, typeProgressing, typeDegraded, reasonNotFound string) *Status {
+// - observedGeneration is recorded on all conditions written by this Status
+func NewStatus(conditions *[]metav1.Condition, typeAvailable, typeProgressing, typeDegraded, reasonNotFound string, observedGeneration int64) *Status {
 	return &Status{
-		conditions:      conditions,
-		typeAvailable:   typeAvailable,
-		typeProgressing: typeProgressing,
-		typeDegraded:    typeDegraded,
-		reasonNotFound:  reasonNotFound,
+		conditions:         conditions,
+		typeAvailable:      typeAvailable,
+		typeProgressing:    typeProgressing,
+		typeDegraded:       typeDegraded,
+		reasonNotFound:     reasonNotFound,
+		observedGeneration: observedGeneration,
 	}
 }
 
@@ -71,12 +74,29 @@ func (s Status) State() (string, bool) {
 }
 
 func (s *Status) SetProgressing(reason, message string) {
-	s.Set(metav1.Condition{
-		Type:    s.typeProgressing,
-		Status:  ConditionStatus(true),
-		Reason:  reason,
-		Message: message,
-	})
+	conds := []metav1.Condition{
+		{
+			Type:    s.typeProgressing,
+			Status:  ConditionStatus(true),
+			Reason:  reason,
+			Message: message,
+		},
+	}
+	if s.typeAvailable != "" && s.typeAvailable != s.typeProgressing {
+		conds = append(conds, metav1.Condition{
+			Type:   s.typeAvailable,
+			Status: metav1.ConditionFalse,
+			Reason: reason,
+		})
+	}
+	if s.typeDegraded != "" && s.typeDegraded != s.typeProgressing {
+		conds = append(conds, metav1.Condition{
+			Type:   s.typeDegraded,
+			Status: metav1.ConditionFalse,
+			Reason: reason,
+		})
+	}
+	s.Set(conds...)
 }
 
 func (s *Status) SetNotFound(name string) {
@@ -85,6 +105,8 @@ func (s *Status) SetNotFound(name string) {
 
 // SetPair writes Available and Degraded statuses.
 // Available with Status=ok, Degraded with Status=not ok.
+// When typeProgressing is distinct from typeAvailable and typeDegraded,
+// Progressing is also transitioned to False.
 func (s *Status) SetPair(ok bool, reason, message string) {
 	x := metav1.Condition{
 		Type:   s.typeAvailable,
@@ -101,11 +123,20 @@ func (s *Status) SetPair(ok bool, reason, message string) {
 	} else {
 		y.Message = message
 	}
-	s.Set(x, y)
+	conds := []metav1.Condition{x, y}
+	if s.typeProgressing != "" && s.typeProgressing != s.typeAvailable && s.typeProgressing != s.typeDegraded {
+		conds = append(conds, metav1.Condition{
+			Type:   s.typeProgressing,
+			Status: metav1.ConditionFalse,
+			Reason: reason,
+		})
+	}
+	s.Set(conds...)
 }
 
 func (s *Status) Set(c ...metav1.Condition) {
 	for _, x := range c {
+		x.ObservedGeneration = s.observedGeneration
 		meta.SetStatusCondition(s.conditions, x)
 	}
 }

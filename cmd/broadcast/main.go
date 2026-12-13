@@ -18,13 +18,18 @@ import (
 	"context"
 	"flag"
 	"os"
+	"time"
 
 	"github.com/berquerant/daemonjob/internal/broadcast"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 )
 
+const defaultBroadcastTimeout = 5 * time.Minute
+
 func main() {
+	var timeout time.Duration
+	flag.DurationVar(&timeout, "timeout", defaultBroadcastTimeout, "Maximum duration for broadcast execution.")
 	opts := zap.Options{
 		Development: true,
 	}
@@ -34,23 +39,31 @@ func main() {
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 	log := ctrl.Log.WithName("broadcast-main")
 
-	cfg, err := broadcast.LoadConfigFromEnv()
-	if err != nil {
-		broadcast.WriteTerminationLog(err.Error())
-		os.Exit(1)
-	}
-
-	runner, err := broadcast.NewRunner(cfg)
-	if err != nil {
-		broadcast.WriteTerminationLog(err.Error())
-		os.Exit(1)
-	}
-
-	ctx := context.Background()
-	if err := runner.Run(ctx); err != nil {
+	if err := run(timeout); err != nil {
 		broadcast.WriteTerminationLog(err.Error())
 		os.Exit(1)
 	}
 
 	log.Info("Broadcast job completed successfully")
+}
+
+func run(timeout time.Duration) error {
+	cfg, err := broadcast.LoadConfigFromEnv()
+	if err != nil {
+		return err
+	}
+
+	runner, err := broadcast.NewRunner(cfg)
+	if err != nil {
+		return err
+	}
+
+	ctx := ctrl.SetupSignalHandler()
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+
+	return runner.Run(ctx)
 }

@@ -10,8 +10,8 @@ This package contains the core operator logic wired into `cmd/controller`. Each 
 
 | Reconciler | Execution Pattern | Managed Resources |
 |---|---|---|
-| `DaemonJobReconciler` | Broadcast one-shot execution | `ServiceAccount`, cluster-scoped `ClusterRoleBinding` (cleaned up via finalizer), broadcast `batch/v1.Job`, and observed worker `Job`s / `Pod`s. |
-| `DaemonCronJobReconciler` | Broadcast scheduled execution | `ServiceAccount`, cluster-scoped `ClusterRoleBinding` (cleaned up via finalizer), and broadcast `batch/v1.CronJob`. |
+| `DaemonJobReconciler` | Broadcast one-shot execution | `ServiceAccount`, namespace-scoped `RoleBinding`, cluster-scoped node-reader `ClusterRoleBinding` (cleaned up via finalizer), broadcast `batch/v1.Job`, and observed worker `Job`s / `Pod`s. |
+| `DaemonCronJobReconciler` | Broadcast scheduled execution | `ServiceAccount`, namespace-scoped `RoleBinding`, cluster-scoped node-reader `ClusterRoleBinding` (cleaned up via finalizer), and broadcast `batch/v1.CronJob`. |
 | `DaemonCronJobSetReconciler` | Direct per-node scheduling | One `batch/v1.CronJob` per matching `Node`, reconciled dynamically as nodes join, leave, or change labels. |
 
 ## Package Structure
@@ -28,7 +28,7 @@ This package contains the core operator logic wired into `cmd/controller`. Each 
 
 ## Key Design Notes
 
-- **Finalizers for Cluster-Scoped RBAC**: Because `ClusterRoleBinding` objects cannot use namespace-scoped `OwnerReference`s for garbage collection, `DaemonJobReconciler` and `DaemonCronJobReconciler` attach finalizers to delete their `ClusterRoleBinding`s before the CR is removed.
+- **Least-Privilege Split RBAC & Finalizers**: Namespace-scoped permissions (`DaemonJob`/`DaemonCronJob` read and worker `Job` creation) are granted via an `OwnerReference`-managed `RoleBinding`, while cluster-scoped `Node` read access is granted via a collision-free `ClusterRoleBinding` cleaned up by finalizers on `DaemonJobReconciler` and `DaemonCronJobReconciler`.
 - **Kubebuilder RBAC Markers**: `+kubebuilder:rbac` comments on each reconciler drive `make manifests` to generate `config/rbac/role.yaml`.
 
 ## Testing

@@ -105,8 +105,8 @@ type DaemonCronJobStatus struct {
 // +kubebuilder:subresource:status
 // +kubebuilder:printcolumn:name="Schedule",type="string",JSONPath=".spec.cronJobTemplate.spec.schedule"
 // +kubebuilder:printcolumn:name="Timezone",type="string",JSONPath=".spec.cronJobTemplate.spec.timeZone"
-// +kubebuilder:printcolumn:name="Suspend",type="string",JSONPath=".spec.cronJobTemplate.spec.jobTemplate.suspend"
-// +kubebuilder:printcolumn:name="Containers",type="string",JSONPath=".spec.cronJobTemplate..spec.jobTemplate.spec.template.spec.containers[*].name"
+// +kubebuilder:printcolumn:name="Suspend",type="boolean",JSONPath=".spec.cronJobTemplate.spec.suspend"
+// +kubebuilder:printcolumn:name="Containers",type="string",JSONPath=".spec.cronJobTemplate.spec.jobTemplate.spec.template.spec.containers[*].name"
 // +kubebuilder:printcolumn:name="Images",type="string",JSONPath=".spec.cronJobTemplate.spec.jobTemplate.spec.template.spec.containers[*].image"
 
 // DaemonCronJob defines a task that runs periodically on every node in the cluster.

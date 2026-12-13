@@ -6,7 +6,7 @@
 
 - **`version`**: Prints the application version (from the project VERSION) and Go runtime version.
 - **`skeleton`**: Generates a minimal, ready-to-use skeleton YAML manifest for any daemonjob Custom Resource.
-- **`generate`**: Simulates and previews the actual Kubernetes resources (ServiceAccount, ClusterRoleBinding, broadcast Jobs/CronJobs, and per-node worker Jobs) that would be created in the cluster given a Custom Resource manifest and a list of target node names.
+- **`generate`**: Simulates and previews the actual Kubernetes resources (ServiceAccount, RoleBinding, ClusterRoleBinding, broadcast Jobs/CronJobs, and per-node worker Jobs) that would be created in the cluster given a Custom Resource manifest and a list of target node names.
   - Passes through non-daemonjob Kubernetes resources (such as `ConfigMap`, `Secret`, `Service`, etc.) unchanged.
   - Supports multi-document YAML streams (`---` separated).
   - Outlines simulated worker Jobs as commented-out YAML for easy inspection.
@@ -90,8 +90,9 @@ Generate and preview the Kubernetes manifests that `daemonjob` controllers will 
 |---|---|---|
 | `-nodes` | Comma-separated list of node names (**required**) | `""` |
 | `-f` | Input manifest YAML file path (reads from `stdin` if omitted) | `""` |
-| `-broadcast-image` | Broadcast container image for `DaemonJob`/`DaemonCronJob` | `ghcr.io/berquerant/daemonjob-broadcast:latest` |
-| `-broadcast-role` | ClusterRole name used by broadcast jobs | `daemonjob-broadcast-role` |
+| `-broadcast-image` | Broadcast container image for `DaemonJob`/`DaemonCronJob` | `ghcr.io/berquerant/daemonjob/broadcast:latest` |
+| `-broadcast-role` | ClusterRole name bound via RoleBinding for broadcast jobs | `daemonjob-broadcast-role` |
+| `-broadcast-node-role` | ClusterRole name bound via ClusterRoleBinding for node read access | `daemonjob-broadcast-node-role` |
 
 #### Examples
 
@@ -110,7 +111,7 @@ cat my-manifests.yaml | daemonjobctl generate -nodes node-a,node-b
 
 - **`DaemonJob` / `DaemonCronJob`**:
   1. The source Custom Resource (`DaemonJob` or `DaemonCronJob`).
-  2. `ServiceAccount` and `ClusterRoleBinding` used by the broadcast runner.
+  2. `ServiceAccount`, namespace-scoped `RoleBinding`, and node-reader `ClusterRoleBinding` used by the broadcast runner.
   3. The broadcast `Job` or `CronJob` deployed by the operator.
   4. A commented-out `# Worker Jobs (simulated)` block showing the per-node worker `Job` definitions that the broadcast runner will create on each targeted node.
 - **`DaemonCronJobSet`**:

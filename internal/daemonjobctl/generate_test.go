@@ -31,8 +31,9 @@ var updateGolden = flag.Bool("update", false, "update .golden.yaml files")
 
 func TestGenerate(t *testing.T) {
 	const (
-		image = "test-image:latest"
-		role  = "test-role"
+		image    = "test-image:latest"
+		role     = "test-role"
+		nodeRole = "test-node-role"
 	)
 	nodes := []string{"node-1", "node-2"}
 
@@ -67,7 +68,7 @@ func TestGenerate(t *testing.T) {
 			inputRaw:          rawDaemonJob,
 			inputNodes:        nodes,
 			goldenFile:        "daemonjob.golden.yaml",
-			expectedDirect:    4, // Source DaemonJob, SA, CRB, broadcast Job
+			expectedDirect:    5, // Source DaemonJob, SA, RB, CRB, broadcast Job
 			expectedSimulated: 2, // 2 worker jobs
 		},
 		{
@@ -75,7 +76,7 @@ func TestGenerate(t *testing.T) {
 			inputRaw:          rawDaemonCronJob,
 			inputNodes:        nodes,
 			goldenFile:        "daemoncronjob.golden.yaml",
-			expectedDirect:    4, // Source DaemonCronJob, SA, CRB, broadcast CronJob
+			expectedDirect:    5, // Source DaemonCronJob, SA, RB, CRB, broadcast CronJob
 			expectedSimulated: 2, // 2 worker jobs
 		},
 		{
@@ -91,7 +92,7 @@ func TestGenerate(t *testing.T) {
 			inputRaw:          skeletonDJ,
 			inputNodes:        nodes,
 			goldenFile:        "skeleton_daemonjob.golden.yaml",
-			expectedDirect:    4, // Source DaemonJob, SA, CRB, broadcast Job
+			expectedDirect:    5, // Source DaemonJob, SA, RB, CRB, broadcast Job
 			expectedSimulated: 2, // 2 worker jobs
 		},
 		{
@@ -99,7 +100,7 @@ func TestGenerate(t *testing.T) {
 			inputRaw:          skeletonDCJ,
 			inputNodes:        nodes,
 			goldenFile:        "skeleton_daemoncronjob.golden.yaml",
-			expectedDirect:    4, // Source DaemonCronJob, SA, CRB, broadcast CronJob
+			expectedDirect:    5, // Source DaemonCronJob, SA, RB, CRB, broadcast CronJob
 			expectedSimulated: 2, // 2 worker jobs
 		},
 		{
@@ -131,14 +132,14 @@ data:
 			inputRaw:          []byte(string(rawDaemonJob) + "\n---\n" + "apiVersion: v1\nkind: Secret\nmetadata:\n  name: my-secret\n  namespace: default\ntype: Opaque\n"),
 			inputNodes:        nodes,
 			goldenFile:        "multidoc.golden.yaml",
-			expectedDirect:    5, // Source DaemonJob, SA, CRB, Job, Secret
+			expectedDirect:    6, // Source DaemonJob, SA, RB, CRB, Job, Secret
 			expectedSimulated: 2, // 2 worker jobs
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res, err := daemonjobctl.Generate(tt.inputRaw, tt.inputNodes, image, role)
+			res, err := daemonjobctl.Generate(tt.inputRaw, tt.inputNodes, image, role, nodeRole)
 			require.NoError(t, err)
 			assert.Len(t, res.Direct, tt.expectedDirect)
 			assert.Len(t, res.Simulated, tt.expectedSimulated)

@@ -32,5 +32,6 @@ resources:
 - daemonjob_editor_role.yaml
 - daemonjob_viewer_role.yaml
 - broadcast_role.yaml
+- broadcast_node_role.yaml
 
 

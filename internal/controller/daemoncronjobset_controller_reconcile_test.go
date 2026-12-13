@@ -89,6 +89,17 @@ func (d daemonCronJobSetControllerTest) reconcileNormalTest() ControllerTestCont
 				}
 				Expect(cronJob.Spec.Schedule).To(Equal(daemonCronJobSet.Spec.CronJobTemplate.Spec.Schedule))
 
+				By("Updating DaemonCronJobSet schedule and reconciling again")
+				daemonCronJobSet.Spec.CronJobTemplate.Spec.Schedule = "*/10 * * * *"
+				Expect(k8sClient.Update(ctx, daemonCronJobSet)).To(Succeed())
+				Expect(reconcile(resourceName)).To(Succeed())
+
+				By("Should propagate updated schedule to existing per-node CronJob")
+				cronJobs, err = ListDaemonCronJobSetCronJobs(ctx, k8sClient, namespace, resourceName)
+				Expect(err).To(Succeed())
+				Expect(cronJobs.Items).To(HaveLen(1))
+				Expect(cronJobs.Items[0].Spec.Schedule).To(Equal("*/10 * * * *"))
+
 				By("Add worker node 2")
 				Expect(d.addNode(2, map[string]string{
 					"color": "red",

@@ -52,13 +52,6 @@ type DaemonCronJobSetReconciler struct {
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
-// TODO(user): Modify the Reconcile function to compare the state specified by
-// the DaemonCronJobSet object against the actual cluster state, and then
-// perform operations to make the cluster state reflect the state specified by
-// the user.
-//
-// For more details, check Reconcile and its Result here:
-// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.23.3/pkg/reconcile
 func (r *DaemonCronJobSetReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	logger := logf.FromContext(ctx)
 
@@ -107,6 +100,10 @@ func (r *DaemonCronJobSetReconciler) deleteCronJobsOnMismatchedNode(ctx context.
 	if err != nil {
 		return err
 	}
+	boundedNodeNames := make([]string, len(nodeNames))
+	for i, n := range nodeNames {
+		boundedNodeNames[i] = BoundedLabelValue(n)
+	}
 
 	cronJobs, err := ListDaemonCronJobSetCronJobs(ctx, r.Client, daemonCronJobSet.Namespace, daemonCronJobSet.Name)
 	if err != nil {
@@ -116,7 +113,7 @@ func (r *DaemonCronJobSetReconciler) deleteCronJobsOnMismatchedNode(ctx context.
 	for _, cronJob := range cronJobs.Items {
 		if node, ok := cronJob.Labels[DaemonJobLabelNode]; ok {
 			l := logger.WithValues("cronjob", cronJob.Name, "node", node)
-			if !slices.Contains(nodeNames, node) {
+			if !slices.Contains(boundedNodeNames, node) {
 				if err := r.Delete(ctx, &cronJob); err != nil {
 					l.Error(err, "Unable to delete cronjob")
 					return err
@@ -146,9 +143,15 @@ func (r *DaemonCronJobSetReconciler) applyCronJobs(ctx context.Context, daemonCr
 	}
 	logger.Info("Desired node", "numberNodes", len(cronJobs), "nodes", nodeNames)
 
-	for _, cronJob := range cronJobs {
-		l := logger.WithValues("cronjob", cronJob.Name)
-		if err := CreateOrUpdate(ctx, r.Client, r.Scheme, daemonCronJobSet, cronJob); err != nil {
+	for _, desired := range cronJobs {
+		l := logger.WithValues("cronjob", desired.Name)
+		cj := &batchv1.CronJob{Name: desired.Name, Namespace: desired.Namespace}
+		if err := CreateOrUpdate(ctx, r.Client, r.Scheme, daemonCronJobSet, cj, func() error {
+			cj.Labels = desired.Labels
+			cj.Annotations = desired.Annotations
+			cj.Spec = desired.Spec
+			return nil
+		}); err != nil {
 			l.Error(err, "Unable to create or update CronJob")
 			return err
 		}
@@ -166,6 +169,7 @@ func (r *DaemonCronJobSetReconciler) updateStatus(ctx context.Context, daemonCro
 			daemonjobv1.TypeDaemonCronJobSetDegraded, // unused
 			daemonjobv1.TypeDaemonCronJobSetDegraded,
 			daemonjobv1.ReasonReconciling,
+			daemonCronJobSet.Generation,
 		)
 		updateStatus = func() error {
 			return r.Status().Update(ctx, daemonCronJobSet)
@@ -176,13 +180,13 @@ func (r *DaemonCronJobSetReconciler) updateStatus(ctx context.Context, daemonCro
 	if err != nil {
 		return err
 	}
-	daemonCronJobSet.Status.Desired = len(nodeNames)
+	daemonCronJobSet.Status.Desired = int32(len(nodeNames))
 
 	cronJobs, err := ListDaemonCronJobSetCronJobs(ctx, r.Client, daemonCronJobSet.Namespace, daemonCronJobSet.Name)
 	if err != nil {
 		return err
 	}
-	daemonCronJobSet.Status.Available = len(cronJobs.Items)
+	daemonCronJobSet.Status.Available = int32(len(cronJobs.Items))
 
 	switch {
 	case daemonCronJobSet.Status.Desired < daemonCronJobSet.Status.Available:
@@ -206,32 +210,35 @@ func (r *DaemonCronJobSetReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			&corev1.Node{},
 			handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, obj client.Object) []reconcile.Request {
 				logger := logf.FromContext(ctx).WithValues("node", obj.GetName())
-
-				if !obj.GetDeletionTimestamp().IsZero() {
-					//
-					// Node is deleted.
-					//
-					logger.Info("Node deletion is detected!")
-					xs, err := ListDaemonCronJobSetCronJobsByNode(ctx, r.Client, obj.GetName())
-					if err != nil {
-						logger.Error(err, "Unable to list worker cronjobs by node")
-						return []reconcile.Request{}
-					}
-					var requests []reconcile.Request
-					for _, x := range xs.Items {
-						if daemonCronJobSetName, ok := x.Labels[DaemonJobLabelDaemonCronJobSetName]; ok {
-							requests = append(requests, reconcile.Request{
-								Namespace: x.Namespace,
-								Name:      daemonCronJobSetName,
-							})
-						}
-					}
-					logger.Info("Node deletion will trigger reconcile", "numberReconcile", len(requests))
-					return requests
+				logger.Info("Node deletion is detected!")
+				xs, err := ListDaemonCronJobSetCronJobsByNode(ctx, r.Client, obj.GetName())
+				if err != nil {
+					logger.Error(err, "Unable to list worker cronjobs by node")
+					return []reconcile.Request{}
 				}
-				//
-				// Node is added or updated.
-				//
+				var requests []reconcile.Request
+				for _, x := range xs.Items {
+					if daemonCronJobSetName, ok := x.Labels[DaemonJobLabelDaemonCronJobSetName]; ok {
+						requests = append(requests, reconcile.Request{
+							Namespace: x.Namespace,
+							Name:      daemonCronJobSetName,
+						})
+					}
+				}
+				logger.Info("Node deletion will trigger reconcile", "numberReconcile", len(requests))
+				return requests
+			}),
+			builder.WithPredicates(predicate.Funcs{
+				UpdateFunc:  func(_ event.UpdateEvent) bool { return false },
+				CreateFunc:  func(_ event.CreateEvent) bool { return false },
+				DeleteFunc:  func(_ event.DeleteEvent) bool { return true },
+				GenericFunc: func(_ event.GenericEvent) bool { return false },
+			}),
+		).
+		Watches(
+			&corev1.Node{},
+			handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, obj client.Object) []reconcile.Request {
+				logger := logf.FromContext(ctx).WithValues("node", obj.GetName())
 				logger.Info("Node addition or update is detected!")
 				xs, err := List[*daemonjobv1.DaemonCronJobSetList](ctx, r.Client)
 				if err != nil {
@@ -255,15 +262,9 @@ func (r *DaemonCronJobSetReconciler) SetupWithManager(mgr ctrl.Manager) error {
 					newLabels := e.ObjectNew.GetLabels()
 					return !reflect.DeepEqual(oldLabels, newLabels)
 				},
-				CreateFunc: func(_ event.CreateEvent) bool {
-					return true
-				},
-				DeleteFunc: func(_ event.DeleteEvent) bool {
-					return true
-				},
-				GenericFunc: func(_ event.GenericEvent) bool {
-					return false
-				},
+				CreateFunc:  func(_ event.CreateEvent) bool { return true },
+				DeleteFunc:  func(_ event.DeleteEvent) bool { return false },
+				GenericFunc: func(_ event.GenericEvent) bool { return false },
 			}),
 		).
 		Complete(r)
