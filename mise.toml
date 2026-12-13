@@ -123,7 +123,7 @@ depends = ["manifests", "generate", "fmt"]
 run = """
 set -euo pipefail
 mkdir -p bin tmp
-k8s_ver="$(go list -m -f '{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version}}{{end}}' k8s.io/api | sed -E 's/^v?[0-9]+\\.([0-9]+).*/1.\\1/')"
+k8s_ver="$(go list -m -f '{% raw %}{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version}}{{end}}{% endraw %}' k8s.io/api | sed -E 's/^v?[0-9]+\\.([0-9]+).*/1.\\1/')"
 KUBEBUILDER_ASSETS="$(setup-envtest use "$k8s_ver" --bin-dir "$PWD/bin" -p path)" \
   go test $(go list ./... | grep -v /e2e) -coverprofile cover.out
 """
