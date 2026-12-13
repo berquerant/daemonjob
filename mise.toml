@@ -1,0 +1,387 @@
+[tools]
+go = "1.27.5"
+kubectl = "1.36.8"
+kustomize = "5.8.1"
+helm = "4.3.3"
+yq = "4.54.3"
+shellcheck = "0.12.0"
+golangci-lint = "2.16.0"
+"go:sigs.k8s.io/controller-tools/cmd/controller-gen" = "v0.21.0"
+"go:github.com/google/go-licenses/v2" = "v2.0.1"
+"go:github.com/arttor/helmify/cmd/helmify" = "v0.4.20"
+"go:github.com/elastic/crd-ref-docs" = "v0.3.0"
+"go:github.com/dadav/helm-schema/cmd/helm-schema" = "0.24.0"
+"go:sigs.k8s.io/controller-runtime/tools/setup-envtest" = "release-0.24"
+
+[env]
+KUBECONFIG = "{{config_root}}/tmp/.kubeconfig"
+K0S_VERSION = "v1.36.8-k0s.0"
+CERTMANAGER_VERSION = "v1.21.3"
+IMAGE_REGISTRY = "ghcr.io/berquerant/daemonjob"
+CACHE_DIR = "tmp/cache"
+DOCKER_CACHE_DIR = "tmp/cache/docker"
+
+# --- General ---
+
+[tasks.default]
+description = "Build all binaries (default task)"
+depends = ["build"]
+
+[tasks.clean]
+description = "Clean generated binaries in bin/"
+run = "find bin -maxdepth 1 -type f -delete 2>/dev/null || true"
+
+# --- Code Generation & Docs ---
+
+[tasks.manifests]
+description = "Generate WebhookConfiguration, ClusterRole, and CustomResourceDefinition objects"
+run = 'controller-gen rbac:roleName=manager-role crd webhook paths="./..." output:crd:artifacts:config=config/crd/bases'
+
+[tasks.generate]
+description = "Generate DeepCopy, DeepCopyInto, and DeepCopyObject implementations"
+run = 'controller-gen "object:headerFile=hack/boilerplate.go.txt,year=${YEAR:-$(date +%Y)}" paths="./..."'
+
+[tasks.notice]
+description = "Generate NOTICE third-party license report"
+run = "./hack/license.sh report > NOTICE"
+
+[tasks.docs]
+description = "Generate CRD documentation"
+run = "./hack/docs.sh"
+
+# --- Formatting & Linting ---
+
+[tasks.fmt]
+description = "Run go fmt against code"
+run = "go fmt ./..."
+
+[tasks.vet]
+description = "Run go vet against code"
+run = "go vet ./..."
+
+[tasks.go-fix]
+description = "Run go fix -diff against code"
+run = "go fix -diff ./..."
+
+[tasks.go-fix-fix]
+description = "Run go fix and apply fixes"
+run = "go fix ./..."
+
+[tasks.golangci-lint-build]
+description = "Build custom golangci-lint binary with module plugins"
+sources = [".custom-gcl.yml", "mise.toml"]
+outputs = ["bin/golangci-lint"]
+run = """
+mkdir -p bin
+golangci-lint custom --destination ./bin --name golangci-lint
+"""
+
+[tasks.golangci-lint-config]
+description = "Verify golangci-lint configuration"
+depends = ["golangci-lint-build"]
+run = "./bin/golangci-lint config verify"
+
+[tasks.golangci-lint]
+description = "Run custom golangci-lint"
+depends = ["golangci-lint-config"]
+run = "./bin/golangci-lint run"
+
+[tasks.golangci-lint-fix]
+description = "Run custom golangci-lint and apply fixes"
+depends = ["golangci-lint-config"]
+run = "./bin/golangci-lint run --fix"
+
+[tasks.check-licenses-diff]
+description = "Fail if NOTICE has uncommitted changes (skipped in CI)"
+depends = ["notice"]
+run = """
+if [ "${CI:-}" = "true" ]; then
+  echo "Skip check-licenses-diff in CI environment"
+else
+  git diff --exit-code NOTICE
+fi
+"""
+
+[tasks.check-licenses]
+description = "Check for forbidden third-party licenses"
+depends = ["check-licenses-diff"]
+run = "./hack/license.sh check"
+
+[tasks.shellcheck]
+description = "Run shellcheck on tracked shell scripts"
+run = "./hack/shellcheck.sh"
+
+[tasks.lint]
+description = "Run all linters in parallel"
+depends = ["vet", "go-fix", "golangci-lint", "check-licenses", "shellcheck"]
+
+# --- Testing ---
+
+[tasks.test]
+description = "Run unit tests with envtest"
+depends = ["manifests", "generate", "fmt"]
+run = """
+set -euo pipefail
+mkdir -p bin tmp
+k8s_ver="$(go list -m -f '{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version}}{{end}}' k8s.io/api | sed -E 's/^v?[0-9]+\\.([0-9]+).*/1.\\1/')"
+KUBEBUILDER_ASSETS="$(setup-envtest use "$k8s_ver" --bin-dir "$PWD/bin" -p path)" \
+  go test $(go list ./... | grep -v /e2e) -coverprofile cover.out
+"""
+
+[tasks.golden]
+description = "Update golden test files for daemonjobctl"
+depends = ["fmt"]
+run = "go test ./internal/daemonjobctl/... -update"
+
+[tasks.setup-test-e2e]
+description = "Set up k0s cluster and load images for E2E tests"
+depends = ["recreate-cluster", "manifests", "generate", "fmt", "vet", "docker-build"]
+run = "mise run load"
+
+[tasks.test-e2e-internal]
+description = "Run E2E test suite against the active cluster and clean up"
+run = """
+set -euo pipefail
+kubectl get namespace daemonjob-system || kubectl create namespace daemonjob-system
+go test -tags=e2e ./test/e2e/ -v -ginkgo.v
+mise run cleanup-test-e2e
+"""
+
+[tasks.cleanup-test-e2e]
+description = "Tear down the E2E cluster"
+depends = ["destroy-cluster"]
+
+[tasks.test-e2e]
+description = "Run full E2E test suite (cluster setup, deploy, test, cleanup)"
+run = """
+set -euo pipefail
+mise run setup-test-e2e
+mise run deploy
+mise run install
+mise run test-e2e-internal
+"""
+
+[tasks.setup-test-installer]
+description = "Set up cluster and build chart for installer E2E tests"
+run = """
+set -euo pipefail
+mise run setup-test-e2e
+mise run chart
+"""
+
+[tasks.test-manifest]
+description = "Run E2E tests installing via manifests/install.yaml"
+run = """
+set -euo pipefail
+mise run setup-test-installer
+mise run deploy-manifest
+mise run test-e2e-internal
+"""
+
+[tasks.test-chart]
+description = "Run E2E tests installing via Helm chart"
+run = """
+set -euo pipefail
+mise run setup-test-installer
+mise run deploy-chart
+mise run test-e2e-internal
+"""
+
+# --- Build & Container ---
+
+[tasks.build]
+description = "Build manager, broadcast, and daemonjobctl binaries"
+depends = ["manifests", "generate", "docs", "fmt", "vet"]
+run = """
+set -euo pipefail
+version="${VERSION:-$([ "${DEV:-}" = "true" ] && echo 0.0.0 || ./hack/version.sh)}"
+go build -o bin/manager cmd/controller/main.go
+go build -o bin/broadcast cmd/broadcast/main.go
+go build -ldflags="-X 'github.com/berquerant/daemonjob/internal/daemonjobctl.Version=${version}'" -o bin/daemonjobctl cmd/daemonjobctl/main.go
+"""
+
+[tasks.run]
+description = "Run controller manager from host"
+depends = ["manifests", "generate", "fmt", "vet"]
+run = "go run ./cmd/controller/main.go"
+
+[tasks.docker-build]
+description = "Build manager and broadcast container images"
+run = """
+set -euo pipefail
+mkdir -p "$CACHE_DIR"
+version="${VERSION:-$([ "${DEV:-}" = "true" ] && echo 0.0.0 || ./hack/version.sh)}"
+IMAGE_TAG="$version" ./hack/build-image.sh
+"""
+
+[tasks.docker-push]
+description = "Push manager container image"
+run = """
+set -euo pipefail
+version="${VERSION:-$([ "${DEV:-}" = "true" ] && echo 0.0.0 || ./hack/version.sh)}"
+image="${IMAGE:-${IMAGE_REGISTRY}/manager:${version}}"
+"${CONTAINER_TOOL:-docker}" push "$image"
+"""
+
+[tasks.build-installer]
+description = "Generate consolidated installation manifest (manifests/install.yaml)"
+depends = ["manifests", "generate"]
+run = "DEV=false ./hack/build-installer.sh manifest"
+
+[tasks.chart]
+description = "Generate Helm chart under charts/daemonjob"
+depends = ["build-installer"]
+run = 'DEV=false ./hack/build-installer.sh chart "$(./hack/version.sh)"'
+
+# --- Deployment ---
+
+[tasks.install]
+description = "Install CRDs into the configured Kubernetes cluster"
+depends = ["manifests"]
+run = """
+set -euo pipefail
+out="$(kustomize build config/crd 2>/dev/null || true)"
+if [ -n "$out" ]; then
+  echo "$out" | kubectl apply -f - --server-side=true
+else
+  echo "No CRDs to install; skipping."
+fi
+"""
+
+[tasks.uninstall]
+description = "Uninstall CRDs from the configured Kubernetes cluster"
+depends = ["manifests"]
+run = """
+set -euo pipefail
+out="$(kustomize build config/crd 2>/dev/null || true)"
+if [ -n "$out" ]; then
+  echo "$out" | kubectl delete --ignore-not-found="${IGNORE_NOT_FOUND:-false}" -f -
+else
+  echo "No CRDs to delete; skipping."
+fi
+"""
+
+[tasks.deploy-kustomize-manager]
+description = "Update kustomize manager image and broadcast ConfigMap"
+run = """
+set -euo pipefail
+version="${VERSION:-$([ "${DEV:-}" = "true" ] && echo 0.0.0 || ./hack/version.sh)}"
+image="${IMAGE:-${IMAGE_REGISTRY}/manager:${version}}"
+broadcast_repo="${BROADCAST_IMAGE_REPOSITORY:-${IMAGE_REGISTRY}/broadcast}"
+cd config/manager
+kustomize edit set image "controller=${image}"
+kustomize edit set configmap controller-manager \
+  "--from-literal=BROADCAST_IMAGE_REPOSITORY=${broadcast_repo}" \
+  "--from-literal=BROADCAST_IMAGE_TAG=${version}"
+"""
+
+[tasks.deploy]
+description = "Deploy controller to the configured Kubernetes cluster"
+depends = ["manifests"]
+run = """
+set -euo pipefail
+mise run deploy-kustomize-manager
+kustomize build config/default | kubectl apply -f - --server-side=true
+"""
+
+[tasks.deploy-manifest]
+description = "Deploy controller using manifests/install.yaml"
+run = "kubectl apply -f manifests/install.yaml --server-side=true"
+
+[tasks.deploy-chart]
+description = "Deploy controller using Helm chart"
+run = 'helm upgrade --install -n daemonjob-system --create-namespace daemonjob "${CHART:-./charts/daemonjob}" --wait --timeout=5m'
+
+[tasks.undeploy]
+description = "Undeploy controller from the configured Kubernetes cluster"
+run = 'kustomize build config/default | kubectl delete --ignore-not-found="${IGNORE_NOT_FOUND:-false}" -f -'
+
+[tasks.undeploy-manifest]
+description = "Undeploy controller installed via manifests/install.yaml"
+run = "kubectl delete -f manifests/install.yaml"
+
+[tasks.undeploy-chart]
+description = "Undeploy controller installed via Helm chart"
+run = "helm uninstall -n daemonjob-system daemonjob"
+
+# --- Cluster & Local Development ---
+
+[tasks.create-cluster]
+description = "Create a local k0s cluster in Docker if it does not exist"
+run = """
+set -euo pipefail
+mkdir -p tmp
+if ./hack/cluster.sh exist; then
+  echo "Cluster already exists. Skipping creation."
+else
+  ./hack/cluster.sh start cluster
+fi
+"""
+
+[tasks.destroy-cluster]
+description = "Destroy the local k0s cluster"
+run = """
+set -euo pipefail
+if [ "${SKIP_DESTROY_CLUSTER:-}" = "true" ]; then
+  echo "Skip destroy-cluster because SKIP_DESTROY_CLUSTER is true."
+else
+  ./hack/cluster.sh stop cluster || true
+fi
+"""
+
+[tasks.recreate-cluster]
+description = "Recreate the local k0s cluster"
+run = """
+set -euo pipefail
+mise run destroy-cluster
+mise run create-cluster
+"""
+
+[tasks.load]
+description = "Load manager and broadcast images into the k0s cluster"
+run = """
+set -euo pipefail
+if [ "${SKIP_LOAD_IMAGE:-}" = "true" ]; then
+  echo "Skip load because SKIP_LOAD_IMAGE is true."
+else
+  version="${VERSION:-$([ "${DEV:-}" = "true" ] && echo 0.0.0 || ./hack/version.sh)}"
+  image="${IMAGE:-${IMAGE_REGISTRY}/manager:${version}}"
+  broadcast_image="${BROADCAST_IMAGE:-${IMAGE_REGISTRY}/broadcast:${version}}"
+  ./hack/cluster.sh load "$image"
+  ./hack/cluster.sh load "$broadcast_image"
+fi
+"""
+
+[tasks.samples]
+description = "Deploy config/samples to the cluster"
+run = """
+set -euo pipefail
+kubectl delete -k config/samples --ignore-not-found=true
+kubectl apply -k config/samples
+"""
+
+[tasks.restart-controller]
+description = "Restart controller deployment"
+run = "kubectl -n daemonjob-system rollout restart deploy || true"
+
+[tasks.local]
+description = "Build images, create cluster, deploy controller, and apply samples"
+depends = ["docker-build", "create-cluster"]
+run = """
+set -euo pipefail
+mise run load
+mise run deploy
+mise run restart-controller
+mise run samples
+"""
+
+# --- Release ---
+
+[tasks.release]
+description = "Create and push release tag for VERSION"
+run = """
+set -euo pipefail
+version="$(./hack/version.sh)"
+git tag -a -m "Version ${version}" "v${version}"
+git push origin "v${version}"
+"""
