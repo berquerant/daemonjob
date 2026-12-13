@@ -19,34 +19,10 @@ readonly topd="${d}/.."
 
 cd "$topd"
 
-tool() {
-  "${topd}/hack/tool.sh" "$@"
-}
-
-yq() {
-  tool yq "$@"
-}
-
-kustomize() {
-  tool kustomize "$@"
-}
-
-helmify() {
-  tool helmify "$@"
-}
-
-helm() {
-  tool helm "$@"
-}
-
-helm_schema() {
-  tool helm-schema "$@"
-}
-
 build_manifest() {
   mkdir -p "$manifest_dir"
-  make deploy-kustomize-manager
-  tool kustomize build config/default > "$manifest"
+  mise run deploy-kustomize-manager
+  kustomize build config/default > "$manifest"
 }
 
 generate_chart_yaml() {
@@ -75,7 +51,7 @@ EOS
 
 generate_values_schema() {
   pushd "$chart" > /dev/null
-  helm_schema
+  helm-schema
   popd > /dev/null
 }
 

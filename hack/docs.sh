@@ -12,7 +12,7 @@ readonly source_path="${topd}/api/v1"
 readonly output_path="${topd}/docs"
 
 docs() {
-  "${d}/tool.sh" crd-ref-docs "$@"
+  crd-ref-docs "$@"
 }
 
 gomodver() {
