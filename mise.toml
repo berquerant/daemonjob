@@ -1,7 +1,7 @@
 [tools]
 go = "1.27.5"
 kubectl = "1.36.8"
-kustomize = "5.8.1"
+kustomize = "5.8.3"
 helm = "4.3.3"
 yq = "4.54.3"
 shellcheck = "0.12.0"
