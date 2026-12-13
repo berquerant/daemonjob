@@ -62,6 +62,30 @@ First of all, you need to run `make init` to initialize the repository.
 
 More information can be found via the [Kubebuilder Documentation](https://book.kubebuilder.io/introduction.html)
 
+### Upgrade Kubernetes
+
+The Kubernetes API libraries (`k8s.io/*`) and the Kubernetes used by tests must be upgraded together to the same version.
+Renovate ignores these dependencies, so upgrade them manually.
+
+| Target | Defined in | Rule (for Kubernetes `1.Y.Z`) |
+|---|---|---|
+| `k8s.io/*` modules | [go.mod](go.mod) | `v0.Y.Z` (all of them, including indirect ones such as `k8s.io/streaming`) |
+| `controller-runtime` | [go.mod](go.mod) | The release line matching `k8s.io/*` `v0.Y` |
+| `KUBECTL_VERSION` | [action.yml](.github/actions/setup-env/action.yml) | `v1.Y.Z` |
+| `K0S_VERSION` (E2E cluster) | [action.yml](.github/actions/setup-env/action.yml) | `v1.Y.Z-k0s.N` (Docker tag; GitHub release is `v1.Y.Z+k0s.N`) |
+| `CONTROLLER_GEN_VERSION` | [action.yml](.github/actions/setup-env/action.yml) | A `controller-tools` release compatible with `k8s.io/*` `v0.Y` |
+| envtest (unit tests) | [hack/tool.sh](hack/tool.sh) | Derived from `k8s.io/api` as `1.Y` (patch is not pinned; the latest `1.Y.x` is used) |
+
+1. Decide the versions: check [controller-runtime](https://github.com/kubernetes-sigs/controller-runtime/releases), [controller-tools](https://github.com/kubernetes-sigs/controller-tools/releases) and [k0s](https://github.com/k0sproject/k0s/releases) releases, and make sure the k0s image exists (`docker manifest inspect docker.io/k0sproject/k0s:v1.Y.Z-k0s.N`).
+2. Create a branch and run `./hack/update-k8s-deps.sh <k8s-version> <controller-runtime-version> [controller-tools-version] [k0s-version]`, e.g. `./hack/update-k8s-deps.sh 1.36.8 0.24.1 v0.21.0 v1.36.8-k0s.0`.
+   It updates `go.mod`, `go.sum` and [action.yml](.github/actions/setup-env/action.yml).
+3. Confirm that every `k8s.io/*` module in `go.mod` is `v0.Y.Z` (`go list -m all | grep -E '^k8s\.io/'`).
+4. Refresh local tools: `make .env.github clean-binaries` (and reload direnv so the new `KUBECTL_VERSION` etc. are exported).
+5. Regenerate assets: `make generate manifests build-installer chart docs NOTICE`.
+6. Verify: `make fmt vet lint test test-e2e`.
+7. Commit `go.mod`, `go.sum`, `NOTICE`, the action file and any regenerated assets.
+8. If the minimum supported Kubernetes version changes, update the Prerequisites above.
+
 ### Release
 
 1. Confirm that CI on the main branch is green.

@@ -114,7 +114,9 @@ When asked to upgrade Kubernetes libraries (e.g. `k8s.io/*`, `sigs.k8s.io/contro
    - Dynamically inspect `go.mod` (e.g. `go list -m all | grep -E '^k8s\.io/'`) at execution time to identify active `k8s.io/*` dependencies rather than relying on hardcoded module lists.
 3. **`controller-runtime` (`CR`)**: Select matching version from [controller-runtime Releases](https://github.com/kubernetes-sigs/controller-runtime/releases).
 4. **`controller-tools` (`CT`)**: Select matching version from [controller-tools Releases](https://github.com/kubernetes-sigs/controller-tools/releases).
-5. **`k0s` (`K0S`)**: Select closest matching version for E2E testing from [k0s Releases](https://github.com/k0sproject/k0s/releases) (e.g. `v1.31.2-k0s.0`).
+5. **`k0s` (`K0S`)**: Select the same patch version as the target Kubernetes version from [k0s Releases](https://github.com/k0sproject/k0s/releases) (e.g. `v1.31.2-k0s.0`; the GitHub release is named `v1.31.2+k0s.0` but the Docker tag uses `-k0s.0`). Verify the image exists with `docker manifest inspect docker.io/k0sproject/k0s:<tag>`.
+6. **`envtest`**: Do not pin a patch version; `hack/tool.sh` derives `1.Y` from `k8s.io/api`.
+7. **`kubectl`**: `KUBECTL_VERSION` must equal the target Kubernetes version.
 
 ### Step 2: Execute Update Helper Script
 Run `./hack/update-k8s-deps.sh` to update `go.mod` and `.github/actions/setup-env/action.yml`:
@@ -124,7 +126,16 @@ Run `./hack/update-k8s-deps.sh` to update `go.mod` and `.github/actions/setup-en
 ./hack/update-k8s-deps.sh 1.31.2 0.19.3 v0.16.5 v1.31.2-k0s.0
 ```
 
-### Step 3: Full Manifest Re-generation & DoD Verification
+### Step 3: Refresh Local Tools
+Regenerate `.env.github` and drop cached binaries so the new tool versions are used (reload direnv afterwards):
+
+```bash
+make .env.github clean-binaries
+```
+
+After the update, confirm that all `k8s.io/*` modules in `go.mod` (including indirect ones such as `k8s.io/streaming`) share the same `v0.Y.Z`.
+
+### Step 4: Full Manifest Re-generation & DoD Verification
 After updating dependencies, execute the mandatory code generation, asset sync, and verification pipeline:
 
 ```bash
@@ -134,6 +145,7 @@ make manifests       # Updates config/crd/bases/
 make build-installer # Updates manifests/install.yaml
 make chart           # Updates charts/daemonjob/
 make docs            # Updates docs/
+make NOTICE          # Updates NOTICE (third-party license versions)
 
 # 2. Quality & Verification
 make fmt
