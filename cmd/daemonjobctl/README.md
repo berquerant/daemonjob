@@ -26,7 +26,7 @@ go install github.com/berquerant/daemonjob/cmd/daemonjobctl@latest
 In the root of the `daemonjob` repository:
 
 ```sh
-make build
+mise run build
 ```
 
 The binary will be generated at `./bin/daemonjobctl`.

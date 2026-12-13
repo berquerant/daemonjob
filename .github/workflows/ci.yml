@@ -15,56 +15,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lint:
-    timeout-minutes: 30
+  ci:
     permissions:
-      contents: read # checkout repository for running linters
-    name: Lint
-    runs-on: ubuntu-latest
-    steps:
-      - name: Clone the code
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - name: Init
-        uses: $/.github/actions/setup-init
-      - name: Setup go
-        uses: berquerant/reusable-workflows/actions/setup-go@v0.11.0
-      - name: Run linters
-        run: make lint
-
-  test:
-    timeout-minutes: 30
-    permissions:
-      contents: read # checkout repository for running unit tests
-    name: Test
-    runs-on: ubuntu-latest
-    env:
-      KUBECONFIG: "${{ github.workspace }}/tmp/.kubeconfig"
-    steps:
-      - name: Clone the code
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - name: Init
-        uses: $/.github/actions/setup-init
-      - name: Setup go
-        uses: berquerant/reusable-workflows/actions/setup-go@v0.11.0
-      - name: Running Tests
-        run: make test
-
-  govulncheck:
-    timeout-minutes: 5
-    permissions:
-      contents: read # checkout repository for vulnerability scanning
-    runs-on: ubuntu-latest
-    steps:
-      - uses: berquerant/govulncheck-action@v1.0.4
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
+      contents: read # checkout repository for Go CI via mise
+    uses: berquerant/reusable-workflows/.github/workflows/go-mise-ci.yml@v0.11.1
+    with:
+      lint-command: mise run lint
+      test-command: mise run test
+      run-govulncheck: true
+      timeout-minutes: 30
 
   actions-lock-verify:
     permissions:
       contents: read # checkout repository and verify actions.lock
-    uses: berquerant/reusable-workflows/.github/workflows/actions-lock-verify.yml@v0.11.0
+    uses: berquerant/reusable-workflows/.github/workflows/actions-lock-verify.yml@v0.11.1

@@ -73,8 +73,7 @@ func ClusterCmd(arg ...string) *exec.Cmd {
 }
 
 func KubectlCmd(arg ...string) *exec.Cmd {
-	dir, _ := GetProjectDir()
-	return exec.Command(filepath.Join(dir, "hack", "tool.sh"), append([]string{"kubectl"}, arg...)...)
+	return exec.Command("kubectl", arg...)
 }
 
 func Must[T any](t T, err error) T {

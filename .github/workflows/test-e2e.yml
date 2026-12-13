@@ -14,9 +14,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  KUBECONFIG: "${{ github.workspace }}/tmp/.kubeconfig"
-
 jobs:
   test-e2e:
     timeout-minutes: 30
@@ -29,16 +26,14 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Init
-        uses: $/.github/actions/setup-init
+      - name: Set up mise
+        uses: jdx/mise-action@v5.6.0
       - name: Cache docker local
         id: cache-docker-local
         uses: $/.github/actions/cache-docker-local
         with:
           path: ${{ env.DOCKER_CACHE_DIR }}
       - name: Setup buildx
-        uses: berquerant/reusable-workflows/actions/setup-buildx@v0.11.0
-      - name: Setup go
-        uses: berquerant/reusable-workflows/actions/setup-go@v0.11.0
+        uses: berquerant/reusable-workflows/actions/setup-buildx@v0.11.1
       - name: Running Test e2e
-        run: make test-e2e
+        run: mise run test-e2e

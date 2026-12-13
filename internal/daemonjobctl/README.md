@@ -33,5 +33,5 @@ By reusing the exact resource builders from `internal/controller` and `internal/
 When intentionally changing skeleton defaults or generated YAML formatting, refresh the golden fixtures from the repository root:
 
 ```sh
-make golden
+mise run golden
 ```

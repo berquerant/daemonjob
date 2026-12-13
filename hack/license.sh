@@ -10,7 +10,7 @@ set -o pipefail
 readonly d="$(cd "$(dirname "$0")" || exit 1 ; pwd)"
 
 go_licenses() {
-    "${d}/tool.sh" go-licenses "$@"
+    go-licenses "$@"
 }
 
 readonly ignore='--ignore "github.com/berquerant/daemonjob/"'

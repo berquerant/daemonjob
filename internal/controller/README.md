@@ -29,10 +29,10 @@ This package contains the core operator logic wired into `cmd/controller`. Each 
 ## Key Design Notes
 
 - **Least-Privilege Split RBAC & Finalizers**: Namespace-scoped permissions (`DaemonJob`/`DaemonCronJob` read and worker `Job` creation) are granted via an `OwnerReference`-managed `RoleBinding`, while cluster-scoped `Node` read access is granted via a collision-free `ClusterRoleBinding` cleaned up by finalizers on `DaemonJobReconciler` and `DaemonCronJobReconciler`.
-- **Kubebuilder RBAC Markers**: `+kubebuilder:rbac` comments on each reconciler drive `make manifests` to generate `config/rbac/role.yaml`.
+- **Kubebuilder RBAC Markers**: `+kubebuilder:rbac` comments on each reconciler drive `mise run manifests` to generate `config/rbac/role.yaml`.
 
 ## Testing
 
 ```sh
-make test   # Runs envtest-backed unit and reconciler tests
+mise run test   # Runs envtest-backed unit and reconciler tests
 ```

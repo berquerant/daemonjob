@@ -39,7 +39,7 @@ daemonjob/
 ├── charts/daemonjob/       # Helm chart definitions
 ├── docs/                   # Auto-generated CRD documentation
 ├── hack/                   # Build, test, tool setup, and code generation scripts
-├── Makefile                # Primary development tasks
+├── mise.toml               # Development tools, environment variables, and tasks
 └── PROJECT                 # Kubebuilder (v4) project metadata
 ```
 
@@ -51,14 +51,14 @@ daemonjob/
 When modifying CRD structs, specifications, or manifests, you MUST run the corresponding generation commands:
 
 1. **CRD Struct Changes (`api/v1/*.go`)**:
-   - Run `make generate` (updates `zz_generated.deepcopy.go`)
-   - Run `make manifests` (updates `config/crd/bases/`)
+   - Run `mise run generate` (updates `zz_generated.deepcopy.go`)
+   - Run `mise run manifests` (updates `config/crd/bases/`)
 2. **Release Asset & Doc Sync**:
-   - Run `make build-installer` (updates `manifests/install.yaml`)
-   - Run `make chart` (updates `charts/daemonjob/`)
-   - Run `make docs` (updates `docs/`)
+   - Run `mise run build-installer` (updates `manifests/install.yaml`)
+   - Run `mise run chart` (updates `charts/daemonjob/`)
+   - Run `mise run docs` (updates `docs/`)
 3. **Golden Test Files**:
-   - When modifying `daemonjobctl` output specifications or templates, update golden files via `make golden`.
+   - When modifying `daemonjobctl` output specifications or templates, update golden files via `mise run golden`.
 
 ### Go Package Documentation
 Every non-generated Go package directory (under `api/`, `cmd/`, `internal/`, and `test/`) MUST contain both:
@@ -76,15 +76,15 @@ Before declaring any task or PR complete, you MUST execute and pass all verifica
 
 ```bash
 # 1. Code Quality & Linting
-make fmt
-make vet
-make lint        # Runs go-fix, golangci-lint, check-licenses, shellcheck
+mise run fmt
+mise run vet
+mise run lint        # Runs vet, go-fix, golangci-lint, check-licenses, shellcheck
 
 # 2. Unit Tests
-make test        # Runs controller & internal unit tests with envtest
+mise run test        # Runs controller & internal unit tests with envtest
 
 # 3. End-to-End Tests (Mandatory for controller/broadcast changes)
-make test-e2e    # Spawns local K0s cluster and executes full E2E suite
+mise run test-e2e    # Spawns local K0s cluster and executes full E2E suite
 ```
 
 ### Strict Quality Rules
@@ -115,11 +115,11 @@ When asked to upgrade Kubernetes libraries (e.g. `k8s.io/*`, `sigs.k8s.io/contro
 3. **`controller-runtime` (`CR`)**: Select matching version from [controller-runtime Releases](https://github.com/kubernetes-sigs/controller-runtime/releases).
 4. **`controller-tools` (`CT`)**: Select matching version from [controller-tools Releases](https://github.com/kubernetes-sigs/controller-tools/releases).
 5. **`k0s` (`K0S`)**: Select the same patch version as the target Kubernetes version from [k0s Releases](https://github.com/k0sproject/k0s/releases) (e.g. `v1.31.2-k0s.0`; the GitHub release is named `v1.31.2+k0s.0` but the Docker tag uses `-k0s.0`). Verify the image exists with `docker manifest inspect docker.io/k0sproject/k0s:<tag>`.
-6. **`envtest`**: Do not pin a patch version; `hack/tool.sh` derives `1.Y` from `k8s.io/api`.
-7. **`kubectl`**: `KUBECTL_VERSION` must equal the target Kubernetes version.
+6. **`envtest`**: Do not pin a patch version for envtest assets; `mise.toml` (`[tasks.test]`) derives `1.Y` from `k8s.io/api`, while `setup-envtest` itself is pinned to the matching `controller-runtime` `release-0.Y` branch in `mise.toml`.
+7. **`kubectl`**: `kubectl` in `mise.toml` must equal the target Kubernetes version.
 
 ### Step 2: Execute Update Helper Script
-Run `./hack/update-k8s-deps.sh` to update `go.mod` and `.github/actions/setup-env/action.yml`:
+Run `./hack/update-k8s-deps.sh` to update `go.mod` and `mise.toml`:
 
 ```bash
 # Usage: ./hack/update-k8s-deps.sh <k8s-version> <controller-runtime-version> [controller-tools-version] [k0s-version]
@@ -127,10 +127,11 @@ Run `./hack/update-k8s-deps.sh` to update `go.mod` and `.github/actions/setup-en
 ```
 
 ### Step 3: Refresh Local Tools
-Regenerate `.env.github` and drop cached binaries so the new tool versions are used (reload direnv afterwards):
+Install the updated tool versions via `mise` and clean cached binaries:
 
 ```bash
-make .env.github clean-binaries
+mise install
+mise run clean
 ```
 
 After the update, confirm that all `k8s.io/*` modules in `go.mod` (including indirect ones such as `k8s.io/streaming`) share the same `v0.Y.Z`.
@@ -140,17 +141,17 @@ After updating dependencies, execute the mandatory code generation, asset sync, 
 
 ```bash
 # 1. Code & Manifest Re-generation
-make generate        # Updates zz_generated.deepcopy.go
-make manifests       # Updates config/crd/bases/
-make build-installer # Updates manifests/install.yaml
-make chart           # Updates charts/daemonjob/
-make docs            # Updates docs/
-make NOTICE          # Updates NOTICE (third-party license versions)
+mise run generate        # Updates zz_generated.deepcopy.go
+mise run manifests       # Updates config/crd/bases/
+mise run build-installer # Updates manifests/install.yaml
+mise run chart           # Updates charts/daemonjob/
+mise run docs            # Updates docs/
+mise run notice          # Updates NOTICE (third-party license versions)
 
 # 2. Quality & Verification
-make fmt
-make vet
-make lint
-make test
-make test-e2e        # Must pass all E2E specs
+mise run fmt
+mise run vet
+mise run lint
+mise run test
+mise run test-e2e        # Must pass all E2E specs
 ```

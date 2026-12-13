@@ -94,7 +94,7 @@ func (s Suite) AddNode() {
 		_, err = Run(KubectlCmd("label", "node", NodeName(1), LabelNodeIndex+"=1"))
 		Expect(err).To(Succeed())
 		By("Load images to worker nodes")
-		_, err = Run(exec.Command("make", "load"))
+		_, err = Run(exec.Command("mise", "run", "load"))
 		Expect(err).To(Succeed())
 	})
 }

@@ -60,21 +60,25 @@ replace_in_file() {
   mv "$__tmp" "$__file"
 }
 
-readonly env_file="${topd}/.github/actions/setup-env/action.yml"
-if [[ -f "$env_file" ]]; then
-  log "Updating KUBECTL_VERSION in ${env_file}..."
-  replace_in_file "s/KUBECTL_VERSION=v[0-9]+\.[0-9]+\.[0-9]+/KUBECTL_VERSION=v${clean_k8s_ver}/g" "$env_file"
+readonly mise_file="${topd}/mise.toml"
+if [[ -f "$mise_file" ]]; then
+  log "Updating kubectl in ${mise_file}..."
+  replace_in_file "s/^kubectl = \"[0-9]+\.[0-9]+\.[0-9]+\"/kubectl = \"${clean_k8s_ver}\"/" "$mise_file"
+
+  readonly cr_release_branch="$(echo "$clean_cr_ver" | sed -E 's/^([0-9]+\.[0-9]+).*/release-\1/')"
+  log "Updating setup-envtest in ${mise_file} to ${cr_release_branch}..."
+  replace_in_file "s|^(\"go:sigs\.k8s\.io/controller-runtime/tools/setup-envtest\" = \")release-[0-9]+\.[0-9]+\"|\1${cr_release_branch}\"|" "$mise_file"
 
   if [[ -n "$ct_ver" ]]; then
     readonly clean_ct_ver="v${ct_ver#v}"
-    log "Updating CONTROLLER_GEN_VERSION in ${env_file} to ${clean_ct_ver}..."
-    replace_in_file "s/CONTROLLER_GEN_VERSION=v[0-9]+\.[0-9]+\.[0-9]+/CONTROLLER_GEN_VERSION=${clean_ct_ver}/g" "$env_file"
+    log "Updating controller-gen in ${mise_file} to ${clean_ct_ver}..."
+    replace_in_file "s|^(\"go:sigs\.k8s\.io/controller-tools/cmd/controller-gen\" = \")v?[0-9]+\.[0-9]+\.[0-9]+\"|\1${clean_ct_ver}\"|" "$mise_file"
   fi
 
   if [[ -n "$k0s_ver" ]]; then
     readonly clean_k0s_ver="${k0s_ver}"
-    log "Updating K0S_VERSION in ${env_file} to ${clean_k0s_ver}..."
-    replace_in_file "s/K0S_VERSION=v[0-9]+\.[0-9]+\.[0-9]+-k0s\.[0-9]+/K0S_VERSION=${clean_k0s_ver}/g" "$env_file"
+    log "Updating K0S_VERSION in ${mise_file} to ${clean_k0s_ver}..."
+    replace_in_file "s/^K0S_VERSION = \"v[0-9]+\.[0-9]+\.[0-9]+-k0s\.[0-9]+\"/K0S_VERSION = \"${clean_k0s_ver}\"/" "$mise_file"
   fi
 fi
 
@@ -106,4 +110,4 @@ log "Running go mod tidy..."
 go -C "$topd" mod tidy
 
 log "Successfully updated Kubernetes Go dependencies to v${clean_k8s_ver}!"
-log "Remember to run 'make generate', 'make manifests', 'make build-installer', 'make chart', 'make docs', and 'make test-e2e' to complete code & manifest sync."
+log "Remember to run 'mise install', 'mise run generate', 'mise run manifests', 'mise run build-installer', 'mise run chart', 'mise run docs', and 'mise run test-e2e' to complete code & manifest sync."
