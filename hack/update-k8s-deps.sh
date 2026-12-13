@@ -86,7 +86,7 @@ while read -r mod; do
   if [[ -n "$mod" ]]; then
     k8s_modules+=("$mod")
   fi
-done < <(grep -E '^\s*k8s\.io/' "$k8s_gomod_file" | awk '{print $1}' | grep -E '^k8s\.io/(api|apimachinery|client-go|apiextensions-apiserver|apiserver|component-base|component-helpers|controller-manager|kubelet|kms|cri-api)' || true)
+done < <(grep -E '^\s*k8s\.io/' "$k8s_gomod_file" | awk '{print $1}' | grep -E '^k8s\.io/(api|apimachinery|client-go|apiextensions-apiserver|apiserver|component-base|component-helpers|controller-manager|kubelet|kms|cri-api|streaming)' || true)
 
 if [[ ${#k8s_modules[@]} -eq 0 ]]; then
   log "Warning: No k8s.io/* submodules found in go.mod!"
