@@ -55,8 +55,8 @@ func (a DaemonCronJobSetArgs) commonLabels(nodeName string) map[string]string {
 	x := util.CommonLabels()
 	x[DaemonJobLabelDaemonCronJobSetName] = a.DaemonCronJobSet.Name
 	x[DaemonJobLabelRole] = DaemonJobLabelRoleWorker
-	x[DaemonJobLabelNode] = nodeName
-	x["app.kubernetes.io/instance"] = x[DaemonJobLabelDaemonCronJobSetName]
+	x[DaemonJobLabelNode] = BoundedLabelValue(nodeName)
+	x["app.kubernetes.io/instance"] = BoundedLabelValue(a.DaemonCronJobSet.Name)
 	x["app.kubernetes.io/component"] = x[DaemonJobLabelRole]
 	return x
 }

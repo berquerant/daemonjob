@@ -214,7 +214,7 @@ func (r *Runner) BuildWorkerJob(nodeName string, daemonJobSpec *daemonjobv1.Daem
 	maps.Copy(workerJob.Annotations, dJobTmpl.Metadata.Annotations)
 
 	// Standard labels
-	workerJob.Labels[controller.DaemonJobLabelNode] = nodeName
+	workerJob.Labels[controller.DaemonJobLabelNode] = controller.BoundedLabelValue(nodeName)
 	workerJob.Labels[controller.DaemonJobLabelRole] = controller.DaemonJobLabelRoleWorker
 	if r.Config.DaemonJobName != "" {
 		workerJob.Labels[controller.DaemonJobLabelDaemonJobName] = r.Config.DaemonJobName

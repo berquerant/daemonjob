@@ -100,6 +100,10 @@ func (r *DaemonCronJobSetReconciler) deleteCronJobsOnMismatchedNode(ctx context.
 	if err != nil {
 		return err
 	}
+	boundedNodeNames := make([]string, len(nodeNames))
+	for i, n := range nodeNames {
+		boundedNodeNames[i] = BoundedLabelValue(n)
+	}
 
 	cronJobs, err := ListDaemonCronJobSetCronJobs(ctx, r.Client, daemonCronJobSet.Namespace, daemonCronJobSet.Name)
 	if err != nil {
@@ -109,7 +113,7 @@ func (r *DaemonCronJobSetReconciler) deleteCronJobsOnMismatchedNode(ctx context.
 	for _, cronJob := range cronJobs.Items {
 		if node, ok := cronJob.Labels[DaemonJobLabelNode]; ok {
 			l := logger.WithValues("cronjob", cronJob.Name, "node", node)
-			if !slices.Contains(nodeNames, node) {
+			if !slices.Contains(boundedNodeNames, node) {
 				if err := r.Delete(ctx, &cronJob); err != nil {
 					l.Error(err, "Unable to delete cronjob")
 					return err

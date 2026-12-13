@@ -145,7 +145,7 @@ func (r *DaemonJobReconciler) deleteWorkerJobsOnNotExistNode(ctx context.Context
 	}
 	nodeNames := make([]string, len(nodes.Items))
 	for i, x := range nodes.Items {
-		nodeNames[i] = x.Name
+		nodeNames[i] = BoundedLabelValue(x.Name)
 	}
 
 	jobs, err := ListDaemonJobWorkerJobs(ctx, r.Client, daemonJob.Namespace, daemonJob.Name)
@@ -222,6 +222,23 @@ func (r *DaemonJobReconciler) applyJob(ctx context.Context, daemonJob *daemonjob
 			return err
 		}
 		l.Info("Created or updated")
+
+		// Clean up legacy/stale ClusterRoleBindings from pre-migration naming.
+		existingCRBs, err := ListDaemonJobClusterRoleBindings(ctx, r.Client, daemonJob.Namespace, daemonJob.Name)
+		if err != nil {
+			l.Error(err, "Unable to list ClusterRoleBindings for cleanup")
+			return err
+		}
+		for _, stale := range existingCRBs.Items {
+			if stale.Name == desiredCRB.Name {
+				continue
+			}
+			if err := r.Delete(ctx, &stale); err != nil && !apierrors.IsNotFound(err) {
+				logger.Error(err, "Unable to delete stale ClusterRoleBinding", "clusterrolebinding", stale.Name)
+				return err
+			}
+			logger.Info("Deleted stale ClusterRoleBinding", "clusterrolebinding", stale.Name)
+		}
 	}
 
 	desiredJob := args.Job()

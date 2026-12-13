@@ -46,6 +46,7 @@ const (
 	DaemonJobResourceSuffix         = "dj"
 	MaxCronJobNameLength            = 52
 	MaxJobNameLength                = 63
+	MaxLabelValueLength             = 63
 )
 
 func NewDaemonJobBroadcastArgs(daemonJob *daemonjobv1.DaemonJob, clusterRoleName, nodeClusterRoleName, image string) *DaemonJobBroadcastArgs {
@@ -68,10 +69,10 @@ type DaemonJobBroadcastArgs struct {
 func broadcastClusterRoleBindingName(namespace, name, suffix string) string {
 	sum := sha256.Sum256([]byte(namespace + "\x00" + name + "\x00" + suffix))
 	hash := hex.EncodeToString(sum[:6])
-	prefix := strings.Trim(namespace+"-"+name, "-")
+	prefix := strings.Trim(namespace+"-"+name, "-.")
 	const maxPrefixLen = 46
 	if len(prefix) > maxPrefixLen {
-		prefix = strings.Trim(prefix[:maxPrefixLen], "-")
+		prefix = strings.Trim(prefix[:maxPrefixLen], "-.")
 	}
 	if prefix == "" {
 		return suffix + "-" + hash
@@ -100,6 +101,11 @@ func BoundedResourceName(maxLen int, parts ...string) string {
 	return prefix + "-" + hash
 }
 
+// BoundedLabelValue ensures v fits within Kubernetes's 63-char label value limit.
+func BoundedLabelValue(v string) string {
+	return BoundedResourceName(MaxLabelValueLength, v)
+}
+
 func (a DaemonJobBroadcastArgs) ResourceName() string {
 	return BoundedResourceName(MaxJobNameLength, a.DaemonJob.Name, DaemonJobResourceSuffix)
 }
@@ -120,7 +126,7 @@ func (a DaemonJobBroadcastArgs) commonLabels() map[string]string {
 	x := util.CommonLabels()
 	x[DaemonJobLabelDaemonJobName] = a.DaemonJob.Name
 	x[DaemonJobLabelRole] = DaemonJobLabelRoleBroadcast
-	x["app.kubernetes.io/instance"] = x[DaemonJobLabelDaemonJobName]
+	x["app.kubernetes.io/instance"] = BoundedLabelValue(a.DaemonJob.Name)
 	x["app.kubernetes.io/component"] = x[DaemonJobLabelRole]
 	return x
 }
@@ -243,7 +249,7 @@ func (a DaemonJobBroadcastArgs) Job() *batchv1.Job {
 	container.SecurityContext.Capabilities = new(corev1.Capabilities)
 	container.SecurityContext.Capabilities.Drop = []corev1.Capability{"ALL"}
 	container.Image = a.Image
-	container.Resources = a.DaemonJob.Spec.BroadcastJobSpec.Resources
+	container.Resources = bJobSpec.Resources
 	container.Env = []corev1.EnvVar{
 		{
 			Name: DaemonJobEnvSelfName,

@@ -137,7 +137,7 @@ func (r *DaemonCronJobReconciler) deleteWorkerJobsOnNotExistNode(ctx context.Con
 	}
 	nodeNames := make([]string, len(nodes.Items))
 	for i, x := range nodes.Items {
-		nodeNames[i] = x.Name
+		nodeNames[i] = BoundedLabelValue(x.Name)
 	}
 
 	jobs, err := ListDaemonCronJobWorkerJobs(ctx, r.Client, daemonCronJob.Namespace, daemonCronJob.Name)
@@ -214,6 +214,23 @@ func (r *DaemonCronJobReconciler) applyCronJob(ctx context.Context, daemonCronJo
 			return err
 		}
 		l.Info("Created or updated")
+
+		// Clean up legacy/stale ClusterRoleBindings from pre-migration naming.
+		existingCRBs, err := ListDaemonCronJobClusterRoleBindings(ctx, r.Client, daemonCronJob.Namespace, daemonCronJob.Name)
+		if err != nil {
+			l.Error(err, "Unable to list ClusterRoleBindings for cleanup")
+			return err
+		}
+		for _, stale := range existingCRBs.Items {
+			if stale.Name == desiredCRB.Name {
+				continue
+			}
+			if err := r.Delete(ctx, &stale); err != nil && !apierrors.IsNotFound(err) {
+				logger.Error(err, "Unable to delete stale ClusterRoleBinding", "clusterrolebinding", stale.Name)
+				return err
+			}
+			logger.Info("Deleted stale ClusterRoleBinding", "clusterrolebinding", stale.Name)
+		}
 	}
 
 	desiredCJ := args.CronJob()

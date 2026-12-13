@@ -145,7 +145,22 @@ func TestStatus(t *testing.T) {
 		s.s.SetProgressing("REASON", "MESSAGE")
 		assertConditions(t, []metav1.Condition{
 			newCondition(progressing, metav1.ConditionTrue, "REASON", "MESSAGE"),
+			newCondition(available, metav1.ConditionFalse, "REASON", ""),
+			newCondition(degraded, metav1.ConditionFalse, "REASON", ""),
 		}, s.c)
+	})
+
+	t.Run("SetProgressing after SetNotFound transitions State to progressing", func(t *testing.T) {
+		s := newStatus()
+		s.s.SetNotFound("Job")
+		st, ok := s.s.State()
+		assert.True(t, ok)
+		assert.Equal(t, degraded, st)
+
+		s.s.SetProgressing("Broadcasting", "Broadcast is running")
+		st, ok = s.s.State()
+		assert.True(t, ok)
+		assert.Equal(t, progressing, st)
 	})
 
 	t.Run("SetNotFound", func(t *testing.T) {

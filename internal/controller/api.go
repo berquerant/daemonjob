@@ -131,7 +131,7 @@ func ListWorkerJobsByNode(ctx context.Context, c client.Client, nodeName string)
 	return List[*batchv1.JobList](ctx, c, &client.ListOptions{
 		LabelSelector: labels.SelectorFromSet(map[string]string{
 			DaemonJobLabelRole: DaemonJobLabelRoleWorker,
-			DaemonJobLabelNode: nodeName,
+			DaemonJobLabelNode: BoundedLabelValue(nodeName),
 		}),
 	})
 }
@@ -164,7 +164,7 @@ func ListWorkerCronJobsByNode(ctx context.Context, c client.Client, nodeName str
 	return List[*batchv1.CronJobList](ctx, c, &client.ListOptions{
 		LabelSelector: labels.SelectorFromSet(map[string]string{
 			DaemonJobLabelRole: DaemonJobLabelRoleWorker,
-			DaemonJobLabelNode: nodeName,
+			DaemonJobLabelNode: BoundedLabelValue(nodeName),
 		}),
 	})
 }
@@ -173,7 +173,7 @@ func ListDaemonCronJobSetCronJobsByNode(ctx context.Context, c client.Client, no
 	xs, err := List[*batchv1.CronJobList](ctx, c, &client.ListOptions{
 		LabelSelector: labels.SelectorFromSet(map[string]string{
 			DaemonJobLabelRole: DaemonJobLabelRoleWorker,
-			DaemonJobLabelNode: nodeName,
+			DaemonJobLabelNode: BoundedLabelValue(nodeName),
 		}),
 	})
 	if err != nil {

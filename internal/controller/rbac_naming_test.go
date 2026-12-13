@@ -46,6 +46,17 @@ func TestBroadcastClusterRoleBindingName(t *testing.T) {
 		assert.False(t, strings.HasSuffix(got, "-"))
 	})
 
+	t.Run("no trailing dot before suffix when CR name contains dots", func(t *testing.T) {
+		// "default-" is 8 chars; 37 'a's + '.' places '.' at index 45 (maxPrefixLen-1).
+		dottedName := strings.Repeat("a", 37) + ".rest"
+		got := broadcastClusterRoleBindingName("default", dottedName, DaemonJobResourceSuffix)
+		assert.LessOrEqual(t, len(got), 63)
+		assert.NotContains(t, got, ".-")
+		assert.NotContains(t, got, "-.")
+		assert.False(t, strings.HasPrefix(got, "."))
+		assert.False(t, strings.HasSuffix(got, "."))
+	})
+
 	t.Run("no leading or trailing hyphen when namespace or name is empty", func(t *testing.T) {
 		for _, tc := range []struct {
 			ns, name string
@@ -100,5 +111,20 @@ func TestBoundedResourceName(t *testing.T) {
 		assert.LessOrEqual(t, len(jobA), MaxJobNameLength)
 		assert.LessOrEqual(t, len(jobB), MaxJobNameLength)
 		assert.NotEqual(t, jobA, jobB)
+	})
+
+	t.Run("BoundedLabelValue preserves <=63 chars and bounds >63 char FQDN node names", func(t *testing.T) {
+		short := "ip-10-0-12-34.ap-northeast-1.compute.internal"
+		assert.Equal(t, short, BoundedLabelValue(short))
+
+		longA := "worker-node-01." + strings.Repeat("subdomain.", 6) + "cluster.example.com"
+		longB := "worker-node-02." + strings.Repeat("subdomain.", 6) + "cluster.example.com"
+		gotA := BoundedLabelValue(longA)
+		gotB := BoundedLabelValue(longB)
+		assert.LessOrEqual(t, len(gotA), MaxLabelValueLength)
+		assert.LessOrEqual(t, len(gotB), MaxLabelValueLength)
+		assert.NotEqual(t, gotA, gotB)
+		assert.False(t, strings.HasSuffix(gotA, "-"))
+		assert.False(t, strings.HasSuffix(gotA, "."))
 	})
 }

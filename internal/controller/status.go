@@ -74,12 +74,29 @@ func (s Status) State() (string, bool) {
 }
 
 func (s *Status) SetProgressing(reason, message string) {
-	s.Set(metav1.Condition{
-		Type:    s.typeProgressing,
-		Status:  ConditionStatus(true),
-		Reason:  reason,
-		Message: message,
-	})
+	conds := []metav1.Condition{
+		{
+			Type:    s.typeProgressing,
+			Status:  ConditionStatus(true),
+			Reason:  reason,
+			Message: message,
+		},
+	}
+	if s.typeAvailable != "" && s.typeAvailable != s.typeProgressing {
+		conds = append(conds, metav1.Condition{
+			Type:   s.typeAvailable,
+			Status: metav1.ConditionFalse,
+			Reason: reason,
+		})
+	}
+	if s.typeDegraded != "" && s.typeDegraded != s.typeProgressing {
+		conds = append(conds, metav1.Condition{
+			Type:   s.typeDegraded,
+			Status: metav1.ConditionFalse,
+			Reason: reason,
+		})
+	}
+	s.Set(conds...)
 }
 
 func (s *Status) SetNotFound(name string) {

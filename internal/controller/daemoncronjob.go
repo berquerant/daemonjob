@@ -73,7 +73,7 @@ func (a DaemonCronJobBroadcastArgs) daemonJobArgs() *DaemonJobBroadcastArgs {
 func (a DaemonCronJobBroadcastArgs) fixCommonLabels(d map[string]string) {
 	delete(d, DaemonJobLabelDaemonJobName)
 	d[DaemonJobLabelDaemonCronJobName] = a.DaemonCronJob.Name
-	d["app.kubernetes.io/instance"] = d[DaemonJobLabelDaemonCronJobName]
+	d["app.kubernetes.io/instance"] = BoundedLabelValue(a.DaemonCronJob.Name)
 }
 
 func (a DaemonCronJobBroadcastArgs) ResourceName() string {

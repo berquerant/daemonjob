@@ -19,6 +19,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
@@ -87,6 +89,33 @@ func (d daemonCronJobControllerTest) reconcileNormalTest() ControllerTestContext
 				})
 				Expect(err).To(Succeed())
 				Expect(broadcastCronJob.Spec.Schedule).To(Equal("*/10 * * * *"))
+
+				By("Creating a legacy ClusterRoleBinding and verifying reconcile cleans it up")
+				legacyCRB := &rbacv1.ClusterRoleBinding{
+					ObjectMeta: metav1.ObjectMeta{
+						Name: namespace + "-" + resourceName + "-" + DaemonCronJobResourceSuffix,
+						Labels: map[string]string{
+							DaemonJobLabelDaemonCronJobName: resourceName,
+							DaemonJobLabelRole:              DaemonJobLabelRoleBroadcast,
+							DaemonJobLabelNamespace:         namespace,
+						},
+					},
+					RoleRef: rbacv1.RoleRef{
+						APIGroup: rbacv1.GroupName,
+						Kind:     "ClusterRole",
+						Name:     d.broadcastRole().Name,
+					},
+				}
+				Expect(k8sClient.Create(ctx, legacyCRB)).To(Succeed())
+				_, err = controllerReconciler.Reconcile(ctx, reconcile.Request{
+					NamespacedName: namespacedName,
+				})
+				Expect(err).To(Succeed())
+
+				crbList, err := ListDaemonCronJobBroadcastClusterRoleBindings(ctx, k8sClient, namespace, resourceName)
+				Expect(err).To(Succeed())
+				Expect(crbList.Items).To(HaveLen(1))
+				Expect(crbList.Items[0].Name).NotTo(Equal(legacyCRB.Name))
 			})
 		},
 	}
