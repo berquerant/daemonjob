@@ -22,6 +22,7 @@ import (
 	"github.com/berquerant/daemonjob/internal/util"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -147,24 +148,10 @@ func (a DaemonCronJobSetArgs) NewCronJobForNode(nodeName string) *batchv1.CronJo
 	//
 	// spec.jobTemplate.spec.template.spec.affinity
 	//
-	affinity := &corev1.Affinity{
-		NodeAffinity: &corev1.NodeAffinity{
-			RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{
-				NodeSelectorTerms: []corev1.NodeSelectorTerm{
-					{
-						MatchFields: []corev1.NodeSelectorRequirement{
-							{
-								Key:      "metadata.name",
-								Operator: corev1.NodeSelectorOpIn,
-								Values:   []string{nodeName},
-							},
-						},
-					},
-				},
-			},
-		},
-	}
-	cronJob.Spec.JobTemplate.Spec.Template.Spec.Affinity = affinity
+	cronJob.Spec.JobTemplate.Spec.Template.Spec.Affinity = ApplyNodePinAffinity(
+		cronJob.Spec.JobTemplate.Spec.Template.Spec.Affinity,
+		nodeName,
+	)
 	//
 	// spec.jobTemplate.spec.template.spec.tolerations
 	//
@@ -185,4 +172,39 @@ func (a DaemonCronJobSetArgs) CronJobs(ctx context.Context, c client.Client) ([]
 		cronJobs[i] = a.NewCronJobForNode(nodeName)
 	}
 	return cronJobs, nil
+}
+
+// ApplyNodePinAffinity returns a copy of affinity pinned to nodeName via NodeAffinity.
+// Existing PodAffinity, PodAntiAffinity, and PreferredDuringSchedulingIgnoredDuringExecution
+// are preserved. Because NodeSelectorTerms are ORed in Kubernetes, the metadata.name
+// requirement is ANDed into every existing term's MatchFields (or creates a single term if empty).
+func ApplyNodePinAffinity(affinity *corev1.Affinity, nodeName string) *corev1.Affinity {
+	req := corev1.NodeSelectorRequirement{
+		Key:      metav1.ObjectNameField,
+		Operator: corev1.NodeSelectorOpIn,
+		Values:   []string{nodeName},
+	}
+	var out *corev1.Affinity
+	if affinity != nil {
+		out = affinity.DeepCopy()
+	} else {
+		out = &corev1.Affinity{}
+	}
+	if out.NodeAffinity == nil {
+		out.NodeAffinity = &corev1.NodeAffinity{}
+	}
+	if out.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution == nil {
+		out.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution = &corev1.NodeSelector{}
+	}
+	terms := out.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
+	if len(terms) == 0 {
+		out.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms = []corev1.NodeSelectorTerm{
+			{MatchFields: []corev1.NodeSelectorRequirement{req}},
+		}
+		return out
+	}
+	for i := range terms {
+		terms[i].MatchFields = append(terms[i].MatchFields, req)
+	}
+	return out
 }

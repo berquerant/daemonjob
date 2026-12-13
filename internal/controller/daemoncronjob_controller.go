@@ -170,10 +170,10 @@ func (r *DaemonCronJobReconciler) broadcastArgs(daemonCronJob *daemonjobv1.Daemo
 func (r *DaemonCronJobReconciler) applyCronJob(ctx context.Context, daemonCronJob *daemonjobv1.DaemonCronJob) error {
 	var (
 		logger         = logf.FromContext(ctx)
-		createOrUpdate = func(obj client.Object, kind string) error {
+		createOrUpdate = func(obj client.Object, kind string, mutate func() error) error {
 			l := logger.WithValues("kind", kind, "name", obj.GetName())
 
-			if err := CreateOrUpdate(ctx, r.Client, r.Scheme, daemonCronJob, obj); err != nil {
+			if err := CreateOrUpdate(ctx, r.Client, r.Scheme, daemonCronJob, obj, mutate); err != nil {
 				l.Error(err, "Unable to create or update")
 				return err
 			}
@@ -183,23 +183,54 @@ func (r *DaemonCronJobReconciler) applyCronJob(ctx context.Context, daemonCronJo
 		args = r.broadcastArgs(daemonCronJob)
 	)
 
-	if err := createOrUpdate(args.ServiceAccount(), "ServiceAccount"); err != nil {
+	desiredSA := args.ServiceAccount()
+	sa := &corev1.ServiceAccount{Name: desiredSA.Name, Namespace: desiredSA.Namespace}
+	if err := createOrUpdate(sa, "ServiceAccount", func() error {
+		sa.Labels = desiredSA.Labels
+		return nil
+	}); err != nil {
 		return err
 	}
-	if err := createOrUpdate(args.RoleBinding(), "RoleBinding"); err != nil {
+
+	desiredRB := args.RoleBinding()
+	rb := &rbacv1.RoleBinding{Name: desiredRB.Name, Namespace: desiredRB.Namespace}
+	if err := createOrUpdate(rb, "RoleBinding", func() error {
+		rb.Labels = desiredRB.Labels
+		rb.Subjects = desiredRB.Subjects
+		if rb.CreationTimestamp.IsZero() {
+			rb.RoleRef = desiredRB.RoleRef
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
+
 	{
-		crb := args.ClusterRoleBinding()
+		desiredCRB := args.ClusterRoleBinding()
+		crb := &rbacv1.ClusterRoleBinding{Name: desiredCRB.Name}
 		l := logger.WithValues("kind", "ClusterRoleBinding", "name", crb.Name)
-		// Create ClusterRoleBinding if not exist.
-		if _, err := ctrl.CreateOrUpdate(ctx, r.Client, crb, nil); err != nil {
+		if _, err := ctrl.CreateOrUpdate(ctx, r.Client, crb, func() error {
+			crb.Labels = desiredCRB.Labels
+			crb.Subjects = desiredCRB.Subjects
+			if crb.CreationTimestamp.IsZero() {
+				crb.RoleRef = desiredCRB.RoleRef
+			}
+			return nil
+		}); err != nil {
 			l.Error(err, "Unable to create or update")
 			return err
 		}
 		l.Info("Created or updated")
 	}
-	if err := createOrUpdate(args.CronJob(), "CronJob"); err != nil {
+
+	desiredCJ := args.CronJob()
+	cj := &batchv1.CronJob{Name: desiredCJ.Name, Namespace: desiredCJ.Namespace}
+	if err := createOrUpdate(cj, "CronJob", func() error {
+		cj.Labels = desiredCJ.Labels
+		cj.Annotations = desiredCJ.Annotations
+		cj.Spec = desiredCJ.Spec
+		return nil
+	}); err != nil {
 		return err
 	}
 	return nil

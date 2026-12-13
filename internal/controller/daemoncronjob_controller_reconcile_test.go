@@ -71,6 +71,22 @@ func (d daemonCronJobControllerTest) reconcileNormalTest() ControllerTestContext
 				Expect(broadcastCronJob.Spec.Schedule).To(Equal(daemonCronJob.Spec.CronJobTemplate.Spec.Schedule))
 
 				d.expectChilrenCreated(daemonCronJob)
+
+				By("Updating DaemonCronJob schedule and reconciling again")
+				daemonCronJob.Spec.CronJobTemplate.Spec.Schedule = "*/10 * * * *"
+				Expect(k8sClient.Update(ctx, daemonCronJob)).To(Succeed())
+				_, err = controllerReconciler.Reconcile(ctx, reconcile.Request{
+					NamespacedName: namespacedName,
+				})
+				Expect(err).To(Succeed())
+
+				By("Should propagate updated schedule to existing broadcast CronJob")
+				broadcastCronJob, err = Get[*batchv1.CronJob](ctx, k8sClient, types.NamespacedName{
+					Namespace: namespace,
+					Name:      resourceName + "-" + DaemonCronJobResourceSuffix,
+				})
+				Expect(err).To(Succeed())
+				Expect(broadcastCronJob.Spec.Schedule).To(Equal("*/10 * * * *"))
 			})
 		},
 	}

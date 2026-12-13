@@ -143,18 +143,21 @@ func (a DaemonCronJobBroadcastArgs) CronJob() *batchv1.CronJob {
 
 	cronJob.Name = a.CronJobName()
 	cronJob.Namespace = a.DaemonCronJob.Namespace
-	cronJob.Annotations = a.DaemonCronJob.Spec.CronJobTemplate.Metadata.Annotations
-	cronJob.Labels = a.DaemonCronJob.Spec.CronJobTemplate.Metadata.Labels
+	cronJob.Annotations = maps.Clone(a.DaemonCronJob.Spec.CronJobTemplate.Metadata.Annotations)
+	cronJob.Labels = maps.Clone(a.DaemonCronJob.Spec.CronJobTemplate.Metadata.Labels)
+	if cronJob.Labels == nil {
+		cronJob.Labels = map[string]string{}
+	}
 	maps.Copy(cronJob.Labels, job.Labels)
 	cronJob.Spec.ConcurrencyPolicy = dSpec.ConcurrencyPolicy
 	cronJob.Spec.FailedJobsHistoryLimit = dSpec.FailedJobsHistoryLimit
-	cronJob.Spec.JobTemplate.Labels = a.DaemonCronJob.Spec.CronJobTemplate.Metadata.Labels
+	cronJob.Spec.JobTemplate.Labels = maps.Clone(a.DaemonCronJob.Spec.CronJobTemplate.Metadata.Labels)
 	if cronJob.Spec.JobTemplate.Labels == nil {
 		cronJob.Spec.JobTemplate.Labels = map[string]string{}
 	}
 	maps.Copy(cronJob.Spec.JobTemplate.Labels, a.daemonJobArgs().commonLabels())
 	a.fixCommonLabels(cronJob.Spec.JobTemplate.Labels)
-	cronJob.Spec.JobTemplate.Annotations = a.DaemonCronJob.Spec.CronJobTemplate.Metadata.Annotations
+	cronJob.Spec.JobTemplate.Annotations = maps.Clone(a.DaemonCronJob.Spec.CronJobTemplate.Metadata.Annotations)
 	cronJob.Spec.JobTemplate.Spec = job.Spec
 	cronJob.Spec.Schedule = dSpec.Schedule
 	cronJob.Spec.StartingDeadlineSeconds = dSpec.StartingDeadlineSeconds

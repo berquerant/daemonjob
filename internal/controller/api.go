@@ -258,9 +258,15 @@ func Exist[T client.Object](ctx context.Context, c client.Client, key client.Obj
 	}
 }
 
-// CreateOrUpdate with SetControllerReference.
-func CreateOrUpdate(ctx context.Context, c client.Client, scheme *runtime.Scheme, owner metav1.Object, obj client.Object) error {
+// CreateOrUpdate creates or updates obj with SetControllerReference,
+// running mutate (if non-nil) after fetching any existing server state.
+func CreateOrUpdate(ctx context.Context, c client.Client, scheme *runtime.Scheme, owner metav1.Object, obj client.Object, mutate func() error) error {
 	_, err := ctrl.CreateOrUpdate(ctx, c, obj, func() error {
+		if mutate != nil {
+			if err := mutate(); err != nil {
+				return err
+			}
+		}
 		return ctrl.SetControllerReference(owner, obj, scheme)
 	})
 	return err

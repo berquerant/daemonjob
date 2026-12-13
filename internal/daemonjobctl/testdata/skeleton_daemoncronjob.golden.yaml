@@ -12,12 +12,7 @@ spec:
   cronJobTemplate:
     metadata:
       labels:
-        app.kubernetes.io/component: broadcast
-        app.kubernetes.io/instance: my-daemoncronjob
-        app.kubernetes.io/managed-by: daemonjob-controller
-        app.kubernetes.io/name: daemonjob
-        daemonjob.berquerant.github.io/daemoncronjob-name: my-daemoncronjob
-        daemonjob.berquerant.github.io/role: broadcast
+        app.kubernetes.io/name: my-daemoncronjob
     spec:
       jobTemplate:
         metadata: {}

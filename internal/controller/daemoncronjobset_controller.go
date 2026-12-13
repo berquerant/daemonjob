@@ -146,9 +146,15 @@ func (r *DaemonCronJobSetReconciler) applyCronJobs(ctx context.Context, daemonCr
 	}
 	logger.Info("Desired node", "numberNodes", len(cronJobs), "nodes", nodeNames)
 
-	for _, cronJob := range cronJobs {
-		l := logger.WithValues("cronjob", cronJob.Name)
-		if err := CreateOrUpdate(ctx, r.Client, r.Scheme, daemonCronJobSet, cronJob); err != nil {
+	for _, desired := range cronJobs {
+		l := logger.WithValues("cronjob", desired.Name)
+		cj := &batchv1.CronJob{Name: desired.Name, Namespace: desired.Namespace}
+		if err := CreateOrUpdate(ctx, r.Client, r.Scheme, daemonCronJobSet, cj, func() error {
+			cj.Labels = desired.Labels
+			cj.Annotations = desired.Annotations
+			cj.Spec = desired.Spec
+			return nil
+		}); err != nil {
 			l.Error(err, "Unable to create or update CronJob")
 			return err
 		}

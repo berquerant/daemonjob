@@ -94,6 +94,9 @@ make test-e2e    # Spawns local K0s cluster and executes full E2E suite
 - **ShellCheck**: All shell script changes (`*.sh`) must pass `shellcheck` with zero warnings.
 - **Least-Privilege & Namespace-Scoped RBAC**: Never bind a `ClusterRole` granting namespace-scoped write permissions (e.g. `batch/v1.jobs`) via `ClusterRoleBinding`. Separate cluster-scoped read-only permissions (e.g. `nodes`) into a dedicated `ClusterRoleBinding`, and bind namespace-scoped permissions via a `RoleBinding` with an `OwnerReference` in the CR's namespace.
 - **Collision-Free Cluster-Scoped Naming**: Never derive cluster-scoped resource names (such as `ClusterRoleBinding`) by naively concatenating `<namespace>-<name>` with `-`, because both segments can contain hyphens and collide across namespaces. Always include a deterministic hash of `(namespace, name, ...)` and bound total length.
+- **Safe `CreateOrUpdate` Mutation**: Always apply desired mutable fields (`Spec`, `Labels`, `Annotations`, `Subjects`) inside the `controllerutil.CreateOrUpdate` `MutateFn` callback rather than pre-populating `obj` beforehand, because `Get` overwrites `obj` on existing resources; guard immutable fields (e.g. `RoleRef`, `Job.Spec`) with `CreationTimestamp.IsZero()`.
+- **Defensive Map Cloning**: Never write into maps referenced from a CR's `Spec`/`Metadata` directly. Always `maps.Clone` and initialize `nil` maps before calling `maps.Copy`.
+- **AND-Composed `NodeAffinity` Pinning**: Because Kubernetes evaluates `NodeSelectorTerms` with OR semantics, node pinning (`metadata.name In [node]`) must be appended to `MatchFields` of every existing term (via `ApplyNodePinAffinity`) while preserving `PodAffinity` and `PodAntiAffinity`.
 
 ---
 

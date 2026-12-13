@@ -237,29 +237,8 @@ func (r *Runner) BuildWorkerJob(nodeName string, daemonJobSpec *daemonjobv1.Daem
 
 	podSpec := &workerJob.Spec.Template.Spec
 
-	// NodeAffinity to target node
-	if podSpec.Affinity == nil {
-		podSpec.Affinity = &corev1.Affinity{}
-	}
-	if podSpec.Affinity.NodeAffinity == nil {
-		podSpec.Affinity.NodeAffinity = &corev1.NodeAffinity{}
-	}
-	if podSpec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution == nil {
-		podSpec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution = &corev1.NodeSelector{}
-	}
-
-	podSpec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms = append(
-		podSpec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms,
-		corev1.NodeSelectorTerm{
-			MatchFields: []corev1.NodeSelectorRequirement{
-				{
-					Key:      metav1.ObjectNameField,
-					Operator: corev1.NodeSelectorOpIn,
-					Values:   []string{nodeName},
-				},
-			},
-		},
-	)
+	// NodeAffinity to target node (ANDed with any existing NodeSelectorTerms)
+	podSpec.Affinity = controller.ApplyNodePinAffinity(podSpec.Affinity, nodeName)
 
 	// Node Tolerations (Default + Base Job Tolerations)
 	defaultTolerations := make([]corev1.Toleration, 0, 6+len(podSpec.Tolerations))

@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 
@@ -177,10 +178,10 @@ func (r *DaemonJobReconciler) broadcastArgs(daemonJob *daemonjobv1.DaemonJob) *D
 func (r *DaemonJobReconciler) applyJob(ctx context.Context, daemonJob *daemonjobv1.DaemonJob) error {
 	var (
 		logger         = logf.FromContext(ctx)
-		createOrUpdate = func(obj client.Object, kind string) error {
+		createOrUpdate = func(obj client.Object, kind string, mutate func() error) error {
 			l := logger.WithValues("kind", kind, "name", obj.GetName())
 
-			if err := CreateOrUpdate(ctx, r.Client, r.Scheme, daemonJob, obj); err != nil {
+			if err := CreateOrUpdate(ctx, r.Client, r.Scheme, daemonJob, obj, mutate); err != nil {
 				l.Error(err, "Unable to create or update")
 				return err
 			}
@@ -190,23 +191,67 @@ func (r *DaemonJobReconciler) applyJob(ctx context.Context, daemonJob *daemonjob
 		args = r.broadcastArgs(daemonJob)
 	)
 
-	if err := createOrUpdate(args.ServiceAccount(), "ServiceAccount"); err != nil {
+	desiredSA := args.ServiceAccount()
+	sa := &corev1.ServiceAccount{Name: desiredSA.Name, Namespace: desiredSA.Namespace}
+	if err := createOrUpdate(sa, "ServiceAccount", func() error {
+		sa.Labels = desiredSA.Labels
+		return nil
+	}); err != nil {
 		return err
 	}
-	if err := createOrUpdate(args.RoleBinding(), "RoleBinding"); err != nil {
+
+	desiredRB := args.RoleBinding()
+	rb := &rbacv1.RoleBinding{Name: desiredRB.Name, Namespace: desiredRB.Namespace}
+	if err := createOrUpdate(rb, "RoleBinding", func() error {
+		rb.Labels = desiredRB.Labels
+		rb.Subjects = desiredRB.Subjects
+		if rb.CreationTimestamp.IsZero() {
+			rb.RoleRef = desiredRB.RoleRef
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
+
 	{
-		crb := args.ClusterRoleBinding()
+		desiredCRB := args.ClusterRoleBinding()
+		crb := &rbacv1.ClusterRoleBinding{Name: desiredCRB.Name}
 		l := logger.WithValues("kind", "ClusterRoleBinding", "name", crb.Name)
-		// Create ClusterRoleBinding if not exist.
-		if _, err := ctrl.CreateOrUpdate(ctx, r.Client, crb, nil); err != nil {
+		if _, err := ctrl.CreateOrUpdate(ctx, r.Client, crb, func() error {
+			crb.Labels = desiredCRB.Labels
+			crb.Subjects = desiredCRB.Subjects
+			if crb.CreationTimestamp.IsZero() {
+				crb.RoleRef = desiredCRB.RoleRef
+			}
+			return nil
+		}); err != nil {
 			l.Error(err, "Unable to create or update")
 			return err
 		}
 		l.Info("Created or updated")
 	}
-	if err := createOrUpdate(args.Job(), "Job"); err != nil {
+
+	desiredJob := args.Job()
+	job := &batchv1.Job{Name: desiredJob.Name, Namespace: desiredJob.Namespace}
+	if err := createOrUpdate(job, "Job", func() error {
+		if job.CreationTimestamp.IsZero() {
+			job.Labels = desiredJob.Labels
+			job.Annotations = desiredJob.Annotations
+			job.Spec = desiredJob.Spec
+			return nil
+		}
+		if job.Labels == nil {
+			job.Labels = map[string]string{}
+		}
+		maps.Copy(job.Labels, desiredJob.Labels)
+		if len(desiredJob.Annotations) > 0 {
+			if job.Annotations == nil {
+				job.Annotations = map[string]string{}
+			}
+			maps.Copy(job.Annotations, desiredJob.Annotations)
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	return nil

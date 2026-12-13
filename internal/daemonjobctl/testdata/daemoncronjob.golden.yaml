@@ -23,12 +23,7 @@ spec:
       annotations:
         app: sample
       labels:
-        app.kubernetes.io/component: broadcast
-        app.kubernetes.io/instance: daemoncronjob-sample
-        app.kubernetes.io/managed-by: daemonjob-controller
-        app.kubernetes.io/name: daemonjob
-        daemonjob.berquerant.github.io/daemoncronjob-name: daemoncronjob-sample
-        daemonjob.berquerant.github.io/role: broadcast
+        app.kubernetes.io/name: sample
     spec:
       jobTemplate:
         metadata: {}

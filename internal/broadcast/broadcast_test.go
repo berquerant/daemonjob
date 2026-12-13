@@ -239,6 +239,64 @@ func TestBuildWorkerJob(t *testing.T) {
 				assert.Empty(t, job.Labels[controller.DaemonJobLabelDaemonJobName])
 			},
 		},
+		{
+			name: "DaemonJob worker build ANDs node pin with existing NodeAffinity terms",
+			cfg: &broadcast.Config{
+				SelfName:      "broadcast-job-2",
+				Namespace:     "default",
+				DaemonJobName: "my-affinity-dj",
+				ControllerUID: types.UID("uid-9999"),
+			},
+			nodeName: "node-3",
+			spec: &daemonjobv1.DaemonJobSpec{
+				JobTemplate: daemonjobv1.DaemonJobTemplateSpec{
+					Spec: batchv1.JobSpec{
+						Template: corev1.PodTemplateSpec{
+							Spec: corev1.PodSpec{
+								Affinity: &corev1.Affinity{
+									PodAntiAffinity: &corev1.PodAntiAffinity{
+										RequiredDuringSchedulingIgnoredDuringExecution: []corev1.PodAffinityTerm{
+											{TopologyKey: "kubernetes.io/hostname"},
+										},
+									},
+									NodeAffinity: &corev1.NodeAffinity{
+										RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{
+											NodeSelectorTerms: []corev1.NodeSelectorTerm{
+												{
+													MatchExpressions: []corev1.NodeSelectorRequirement{
+														{Key: "zone", Operator: corev1.NodeSelectorOpIn, Values: []string{"a"}},
+													},
+												},
+												{
+													MatchExpressions: []corev1.NodeSelectorRequirement{
+														{Key: "zone", Operator: corev1.NodeSelectorOpIn, Values: []string{"b"}},
+													},
+												},
+											},
+										},
+									},
+								},
+								Containers: []corev1.Container{{Name: "worker", Image: "busybox"}},
+							},
+						},
+					},
+				},
+			},
+			verifyFunc: func(t *testing.T, job *batchv1.Job) {
+				aff := job.Spec.Template.Spec.Affinity
+				require.NotNil(t, aff)
+				require.NotNil(t, aff.PodAntiAffinity)
+				terms := aff.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
+				require.Len(t, terms, 2)
+				for _, term := range terms {
+					assert.Contains(t, term.MatchFields, corev1.NodeSelectorRequirement{
+						Key:      metav1.ObjectNameField,
+						Operator: corev1.NodeSelectorOpIn,
+						Values:   []string{"node-3"},
+					})
+				}
+			},
+		},
 	}
 
 	for _, tt := range tests {

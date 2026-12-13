@@ -165,8 +165,8 @@ func (a DaemonJobBroadcastArgs) Job() *batchv1.Job {
 	meta := &job.ObjectMeta
 	meta.Name = a.JobName()
 	meta.Namespace = a.namespace()
-	meta.Annotations = dJobTmpl.Metadata.Annotations
-	meta.Labels = dJobTmpl.Metadata.Labels
+	meta.Annotations = maps.Clone(dJobTmpl.Metadata.Annotations)
+	meta.Labels = maps.Clone(dJobTmpl.Metadata.Labels)
 	if meta.Labels == nil {
 		meta.Labels = map[string]string{}
 	}
@@ -180,8 +180,8 @@ func (a DaemonJobBroadcastArgs) Job() *batchv1.Job {
 	// spec.template
 	//
 	tmpl := &spec.Template
-	tmpl.Annotations = meta.Annotations
-	tmpl.Labels = meta.Labels
+	tmpl.Annotations = maps.Clone(meta.Annotations)
+	tmpl.Labels = maps.Clone(meta.Labels)
 	tmpl.Spec.RestartPolicy = corev1.RestartPolicyNever
 	tmpl.Spec.ServiceAccountName = a.serviceAccountName()
 	tmpl.Spec.SecurityContext = new(corev1.PodSecurityContext)
