@@ -16,6 +16,7 @@ package broadcast_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	daemonjobv1 "github.com/berquerant/daemonjob/api/v1"
@@ -92,6 +93,17 @@ func TestLoadConfigFromEnv(t *testing.T) {
 				controller.DaemonJobEnvControllerUid:     "uid-111",
 				controller.DaemonJobEnvDaemonJobName:     "",
 				controller.DaemonJobEnvDaemonCronJobName: "",
+			},
+			want:    nil,
+			wantErr: true,
+		},
+		{
+			name: "missing self name",
+			env: map[string]string{
+				controller.DaemonJobEnvSelfName:      "",
+				controller.DaemonJobEnvNamespace:     "test-ns",
+				controller.DaemonJobEnvControllerUid: "uid-111",
+				controller.DaemonJobEnvDaemonJobName: "dj-sample",
 			},
 			want:    nil,
 			wantErr: true,
@@ -458,5 +470,45 @@ func TestRunnerRun(t *testing.T) {
 		var jobs batchv1.JobList
 		require.NoError(t, c.List(context.Background(), &jobs, client.InNamespace("default")))
 		assert.Empty(t, jobs.Items)
+	})
+
+	t.Run("returns error when DaemonJob is not found", func(t *testing.T) {
+		c := fake.NewClientBuilder().WithScheme(scheme).Build()
+		runner := &broadcast.Runner{
+			Client: c,
+			Config: &broadcast.Config{
+				SelfName:      "dj-missing-dj",
+				Namespace:     "default",
+				DaemonJobName: "dj-missing",
+				ControllerUID: types.UID("uid-4"),
+			},
+		}
+		err := runner.Run(context.Background())
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to get DaemonJob")
+	})
+
+	t.Run("returns error when DaemonCronJob is not found", func(t *testing.T) {
+		c := fake.NewClientBuilder().WithScheme(scheme).Build()
+		runner := &broadcast.Runner{
+			Client: c,
+			Config: &broadcast.Config{
+				SelfName:          "dcj-missing-dcj",
+				Namespace:         "default",
+				DaemonCronJobName: "dcj-missing",
+				ControllerUID:     types.UID("uid-5"),
+			},
+		}
+		err := runner.Run(context.Background())
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to get DaemonCronJob")
+	})
+}
+
+func TestWriteTerminationLog(t *testing.T) {
+	// Should not panic even when /dev/termination-log is unavailable or message exceeds 4KB.
+	assert.NotPanics(t, func() {
+		broadcast.WriteTerminationLog("short failure message")
+		broadcast.WriteTerminationLog(strings.Repeat("x", 5000))
 	})
 }

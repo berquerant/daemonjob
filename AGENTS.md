@@ -100,6 +100,7 @@ make test-e2e    # Spawns local K0s cluster and executes full E2E suite
 - **Kubernetes Name Length Bounds**: Enforce the 52-character limit for `batch/v1.CronJob` names and 63-character limit for `batch/v1.Job` / DNS-1123 label values via `BoundedResourceName` so real cloud node names never fail resource creation.
 - **Complete Condition Lifecycle**: Always populate `ObservedGeneration` on `metav1.Condition`, return immediately after recording `NotFound` precondition failures, and transition `Progressing` to `False` when terminal (`Complete`/`Degraded`) states are reached.
 - **Fail-Fast Startup & Graceful Runner Execution**: Validate all required runtime flags and environment variables (`BROADCAST_IMAGE_*`, `BROADCAST_ROLE`, `BROADCAST_NODE_ROLE`, `CONTROLLER_UID`) at startup before launching control loops, wire OS signal handling with bounded context timeouts in runners, and mount both `go.mod` and `go.sum` during Docker `go mod download`.
+- **Minimal Dependencies & Portable Scripts**: Never import `k8s.io/kubernetes` directly (use `k8s.io/api`, `k8s.io/apimachinery`, `k8s.io/client-go`, and `sigs.k8s.io/controller-runtime` only), keep `hack/*.sh` portable across macOS and Linux (avoid `sed -i ''`), and ensure license checks cover all binaries (`./cmd/...`).
 
 ---
 

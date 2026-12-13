@@ -272,14 +272,6 @@ func CreateOrUpdate(ctx context.Context, c client.Client, scheme *runtime.Scheme
 	return err
 }
 
-// Create with SetControllerReference.
-func Create(ctx context.Context, c client.Client, scheme *runtime.Scheme, owner metav1.Object, obj client.Object) error {
-	if err := c.Create(ctx, obj); err != nil {
-		return err
-	}
-	return ctrl.SetControllerReference(owner, obj, scheme)
-}
-
 func ContainsFinalizer(o client.Object, finalizer string) bool {
 	return controllerutil.ContainsFinalizer(o, finalizer)
 }

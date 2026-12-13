@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package util provides shared internal helper primitives for concurrency
-// coordination, generic pointer initialization, object hashing, and standard
-// Kubernetes labels.
+// Package util provides shared internal helper primitives for generic pointer
+// initialization and standard Kubernetes labels.
 package util

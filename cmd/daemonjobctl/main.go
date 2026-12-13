@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	defaultBroadcastImage  = "ghcr.io/berquerant/daemonjob-broadcast:latest"
+	defaultBroadcastImage  = "ghcr.io/berquerant/daemonjob/broadcast:latest"
 	defaultClusterRole     = "daemonjob-broadcast-role"
 	defaultNodeClusterRole = "daemonjob-broadcast-node-role"
 )

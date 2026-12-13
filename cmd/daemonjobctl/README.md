@@ -90,7 +90,7 @@ Generate and preview the Kubernetes manifests that `daemonjob` controllers will 
 |---|---|---|
 | `-nodes` | Comma-separated list of node names (**required**) | `""` |
 | `-f` | Input manifest YAML file path (reads from `stdin` if omitted) | `""` |
-| `-broadcast-image` | Broadcast container image for `DaemonJob`/`DaemonCronJob` | `ghcr.io/berquerant/daemonjob-broadcast:latest` |
+| `-broadcast-image` | Broadcast container image for `DaemonJob`/`DaemonCronJob` | `ghcr.io/berquerant/daemonjob/broadcast:latest` |
 | `-broadcast-role` | ClusterRole name bound via RoleBinding for broadcast jobs | `daemonjob-broadcast-role` |
 | `-broadcast-node-role` | ClusterRole name bound via ClusterRoleBinding for node read access | `daemonjob-broadcast-node-role` |
 

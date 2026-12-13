@@ -51,21 +51,30 @@ log "Target Kubernetes version: v${clean_k8s_ver}"
 log "Target k8s.io module version: v${k8s_minor_ver}"
 log "Target controller-runtime version: v${clean_cr_ver}"
 
+replace_in_file() {
+  local -r __expr="$1"
+  local -r __file="$2"
+  local __tmp
+  __tmp="$(mktemp)"
+  sed -E "$__expr" "$__file" > "$__tmp"
+  mv "$__tmp" "$__file"
+}
+
 readonly env_file="${topd}/.github/actions/setup-env/action.yml"
 if [[ -f "$env_file" ]]; then
   log "Updating KUBECTL_VERSION in ${env_file}..."
-  sed -i '' -E "s/KUBECTL_VERSION=v[0-9]+\.[0-9]+\.[0-9]+/KUBECTL_VERSION=v${clean_k8s_ver}/g" "$env_file"
+  replace_in_file "s/KUBECTL_VERSION=v[0-9]+\.[0-9]+\.[0-9]+/KUBECTL_VERSION=v${clean_k8s_ver}/g" "$env_file"
 
   if [[ -n "$ct_ver" ]]; then
     readonly clean_ct_ver="v${ct_ver#v}"
     log "Updating CONTROLLER_GEN_VERSION in ${env_file} to ${clean_ct_ver}..."
-    sed -i '' -E "s/CONTROLLER_GEN_VERSION=v[0-9]+\.[0-9]+\.[0-9]+/CONTROLLER_GEN_VERSION=${clean_ct_ver}/g" "$env_file"
+    replace_in_file "s/CONTROLLER_GEN_VERSION=v[0-9]+\.[0-9]+\.[0-9]+/CONTROLLER_GEN_VERSION=${clean_ct_ver}/g" "$env_file"
   fi
 
   if [[ -n "$k0s_ver" ]]; then
     readonly clean_k0s_ver="${k0s_ver}"
     log "Updating K0S_VERSION in ${env_file} to ${clean_k0s_ver}..."
-    sed -i '' -E "s/K0S_VERSION=v[0-9]+\.[0-9]+\.[0-9]+-k0s\.[0-9]+/K0S_VERSION=${clean_k0s_ver}/g" "$env_file"
+    replace_in_file "s/K0S_VERSION=v[0-9]+\.[0-9]+\.[0-9]+-k0s\.[0-9]+/K0S_VERSION=${clean_k0s_ver}/g" "$env_file"
   fi
 fi
 
