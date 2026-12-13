@@ -66,6 +66,12 @@ func daemonJobSamplesBeforeAddNode() utils.Testcase {
 					controller.DaemonJobLabelRole, controller.DaemonJobLabelRoleBroadcast,
 				).To(Succeed())
 
+				By("RoleBinding should be deleted")
+				utils.EventuallyNotFoundByLabelSelector(namespace, "rolebinding",
+					controller.DaemonJobLabelDaemonJobName, resourceName,
+					controller.DaemonJobLabelRole, controller.DaemonJobLabelRoleBroadcast,
+				).To(Succeed())
+
 				By("ClusterRoleBinding should be deleted")
 				utils.EventuallyNotFoundByLabelSelector("", "clusterrolebinding",
 					controller.DaemonJobLabelDaemonJobName, resourceName,

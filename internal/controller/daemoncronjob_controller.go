@@ -40,9 +40,10 @@ import (
 // DaemonCronJobReconciler reconciles a DaemonCronJob object
 type DaemonCronJobReconciler struct {
 	client.Client
-	Scheme         *runtime.Scheme
-	BroadcastImage string
-	BroadcastRole  string
+	Scheme            *runtime.Scheme
+	BroadcastImage    string
+	BroadcastRole     string
+	BroadcastNodeRole string
 }
 
 const daemonCronJobReconcilerFinalizer = "daemoncronjobs.daemonjob.berquerant.github.io/finalizer"
@@ -55,6 +56,7 @@ const daemonCronJobReconcilerFinalizer = "daemoncronjobs.daemonjob.berquerant.gi
 // +kubebuilder:rbac:groups=batch,resources=cronjobs/status,verbs=get;watch
 // +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterrolebindings,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=rolebindings,verbs=get;list;watch;create;update;patch;delete
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
@@ -162,7 +164,7 @@ func (r *DaemonCronJobReconciler) deleteWorkerJobsOnNotExistNode(ctx context.Con
 }
 
 func (r *DaemonCronJobReconciler) broadcastArgs(daemonCronJob *daemonjobv1.DaemonCronJob) *DaemonCronJobBroadcastArgs {
-	return NewDaemonCronJobBroadcastArgs(daemonCronJob, r.BroadcastRole, r.BroadcastImage)
+	return NewDaemonCronJobBroadcastArgs(daemonCronJob, r.BroadcastRole, r.BroadcastNodeRole, r.BroadcastImage)
 }
 
 func (r *DaemonCronJobReconciler) applyCronJob(ctx context.Context, daemonCronJob *daemonjobv1.DaemonCronJob) error {
@@ -182,6 +184,9 @@ func (r *DaemonCronJobReconciler) applyCronJob(ctx context.Context, daemonCronJo
 	)
 
 	if err := createOrUpdate(args.ServiceAccount(), "ServiceAccount"); err != nil {
+		return err
+	}
+	if err := createOrUpdate(args.RoleBinding(), "RoleBinding"); err != nil {
 		return err
 	}
 	{
@@ -224,6 +229,12 @@ func (r *DaemonCronJobReconciler) updateStatus(ctx context.Context, daemonCronJo
 		}
 		status.SetNotFound("ServiceAccount")
 	}
+	if exist, err := Exist[*rbacv1.RoleBinding](ctx, r.Client, client.ObjectKeyFromObject(args.RoleBinding())); !exist {
+		if err != nil {
+			return err
+		}
+		status.SetNotFound("RoleBinding")
+	}
 	if exist, err := Exist[*rbacv1.ClusterRoleBinding](ctx, r.Client, client.ObjectKeyFromObject(args.ClusterRoleBinding())); !exist {
 		if err != nil {
 			return err
@@ -249,7 +260,7 @@ func (r *DaemonCronJobReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&daemonjobv1.DaemonCronJob{}).
 		Named("daemoncronjob").
 		Owns(&corev1.ServiceAccount{}).
-		Owns(&rbacv1.ClusterRoleBinding{}).
+		Owns(&rbacv1.RoleBinding{}).
 		Owns(&batchv1.CronJob{}).
 		Watches(
 			&corev1.Node{},

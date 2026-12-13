@@ -92,6 +92,8 @@ make test-e2e    # Spawns local K0s cluster and executes full E2E suite
 - **License Headers**: All new Go files must include the license header specified in `hack/boilerplate.go.txt`.
 - **Package Documentation**: Every non-generated Go package directory must maintain a package-comment-only `doc.go` and a structured `README.md` explaining its contents.
 - **ShellCheck**: All shell script changes (`*.sh`) must pass `shellcheck` with zero warnings.
+- **Least-Privilege & Namespace-Scoped RBAC**: Never bind a `ClusterRole` granting namespace-scoped write permissions (e.g. `batch/v1.jobs`) via `ClusterRoleBinding`. Separate cluster-scoped read-only permissions (e.g. `nodes`) into a dedicated `ClusterRoleBinding`, and bind namespace-scoped permissions via a `RoleBinding` with an `OwnerReference` in the CR's namespace.
+- **Collision-Free Cluster-Scoped Naming**: Never derive cluster-scoped resource names (such as `ClusterRoleBinding`) by naively concatenating `<namespace>-<name>` with `-`, because both segments can contain hyphens and collide across namespaces. Always include a deterministic hash of `(namespace, name, ...)` and bound total length.
 
 ---
 

@@ -2,6 +2,7 @@ controllerManager:
   affinity: {}
   broadcastImageRepository: ghcr.io/berquerant/daemonjob/broadcast
   broadcastImageTag: 0.0.7
+  broadcastNodeRole: ""
   broadcastRole: ""
   manager:
     args:

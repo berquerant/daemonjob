@@ -10,7 +10,7 @@ By reusing the exact resource builders from `internal/controller` and `internal/
 
 - **Skeleton Scaffolding (`skeleton.go`)**: Builds minimal, valid `DaemonJob`, `DaemonCronJob`, and `DaemonCronJobSet` objects populated with sensible defaults from `constants.go`.
 - **Offline Manifest Generation (`generate.go`)**: Decodes single- or multi-document YAML/JSON input streams:
-  - `DaemonJob` / `DaemonCronJob`: Emits the source CR, `ServiceAccount`, `ClusterRoleBinding`, and broadcast `Job`/`CronJob` as `Direct` resources, and builds per-node worker `Job`s (with a placeholder `controller-uid`) as `Simulated` resources.
+  - `DaemonJob` / `DaemonCronJob`: Emits the source CR, `ServiceAccount`, `RoleBinding`, `ClusterRoleBinding`, and broadcast `Job`/`CronJob` as `Direct` resources, and builds per-node worker `Job`s (with a placeholder `controller-uid`) as `Simulated` resources.
   - `DaemonCronJobSet`: Emits the source CR and all per-node `CronJob`s as `Direct` resources.
   - Other Kubernetes objects: Passes them through unchanged as `unstructured.Unstructured` `Direct` resources.
 - **YAML Serialization (`output.go`)**: `WriteYAML` injects canonical `TypeMeta` (`apiVersion` / `kind`), writes `Direct` resources as standard `---`-delimited YAML documents, and renders `Simulated` worker Jobs as a `# `-prefixed comment block so the entire output stays valid YAML.

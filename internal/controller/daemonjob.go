@@ -15,8 +15,11 @@
 package controller
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"maps"
+	"strings"
 
 	daemonjobv1 "github.com/berquerant/daemonjob/api/v1"
 	"github.com/berquerant/daemonjob/internal/util"
@@ -43,19 +46,35 @@ const (
 	DaemonJobResourceSuffix         = "dj"
 )
 
-func NewDaemonJobBroadcastArgs(daemonJob *daemonjobv1.DaemonJob, clusterRoleName, image string) *DaemonJobBroadcastArgs {
+func NewDaemonJobBroadcastArgs(daemonJob *daemonjobv1.DaemonJob, clusterRoleName, nodeClusterRoleName, image string) *DaemonJobBroadcastArgs {
 	return &DaemonJobBroadcastArgs{
-		DaemonJob:       daemonJob,
-		ClusterRoleName: clusterRoleName,
-		Image:           image,
+		DaemonJob:           daemonJob,
+		ClusterRoleName:     clusterRoleName,
+		NodeClusterRoleName: nodeClusterRoleName,
+		Image:               image,
 	}
 }
 
 // DaemonJobBroadcastArgs generates the resources required by DaemonJob.
 type DaemonJobBroadcastArgs struct {
-	DaemonJob       *daemonjobv1.DaemonJob
-	ClusterRoleName string
-	Image           string
+	DaemonJob           *daemonjobv1.DaemonJob
+	ClusterRoleName     string
+	NodeClusterRoleName string
+	Image               string
+}
+
+func broadcastClusterRoleBindingName(namespace, name, suffix string) string {
+	sum := sha256.Sum256([]byte(namespace + "\x00" + name + "\x00" + suffix))
+	hash := hex.EncodeToString(sum[:6])
+	prefix := strings.Trim(namespace+"-"+name, "-")
+	const maxPrefixLen = 46
+	if len(prefix) > maxPrefixLen {
+		prefix = strings.Trim(prefix[:maxPrefixLen], "-")
+	}
+	if prefix == "" {
+		return suffix + "-" + hash
+	}
+	return prefix + "-" + suffix + "-" + hash
 }
 
 func (a DaemonJobBroadcastArgs) ResourceName() string {
@@ -83,14 +102,10 @@ func (a DaemonJobBroadcastArgs) commonLabels() map[string]string {
 	return x
 }
 
-// ClusterRoleBinding allows a broadcast job to take the necessary actions.
-// Like:
-//   - List Nodes
-//   - Create Jobs
-//   - Get DaemonJobs
+// ClusterRoleBinding allows a broadcast job to read cluster-scoped Nodes.
 func (a DaemonJobBroadcastArgs) ClusterRoleBinding() *rbacv1.ClusterRoleBinding {
 	crb := new(rbacv1.ClusterRoleBinding)
-	crb.Name = a.namespace() + "-" + a.serviceAccountName()
+	crb.Name = broadcastClusterRoleBindingName(a.namespace(), a.DaemonJob.Name, DaemonJobResourceSuffix)
 	crb.Labels = a.commonLabels()
 	crb.Labels[DaemonJobLabelNamespace] = a.namespace() // Keep namespace.
 	crb.Subjects = []rbacv1.Subject{
@@ -102,10 +117,31 @@ func (a DaemonJobBroadcastArgs) ClusterRoleBinding() *rbacv1.ClusterRoleBinding 
 	}
 	crb.RoleRef = rbacv1.RoleRef{
 		Kind:     "ClusterRole",
-		Name:     a.ClusterRoleName,
+		Name:     a.NodeClusterRoleName,
 		APIGroup: rbacv1.GroupName,
 	}
 	return crb
+}
+
+// RoleBinding allows a broadcast job to get the originating CR and create worker Jobs within its own namespace.
+func (a DaemonJobBroadcastArgs) RoleBinding() *rbacv1.RoleBinding {
+	rb := new(rbacv1.RoleBinding)
+	rb.Name = a.serviceAccountName()
+	rb.Namespace = a.namespace()
+	rb.Labels = a.commonLabels()
+	rb.Subjects = []rbacv1.Subject{
+		{
+			Kind:      rbacv1.ServiceAccountKind,
+			Name:      a.serviceAccountName(),
+			Namespace: a.namespace(),
+		},
+	}
+	rb.RoleRef = rbacv1.RoleRef{
+		Kind:     "ClusterRole",
+		Name:     a.ClusterRoleName,
+		APIGroup: rbacv1.GroupName,
+	}
+	return rb
 }
 
 func (a DaemonJobBroadcastArgs) ServiceAccount() *corev1.ServiceAccount {

@@ -8,4 +8,5 @@ data:
   BROADCAST_IMAGE_REPOSITORY: {{ .Values.controllerManager.broadcastImageRepository
     | quote }}
   BROADCAST_IMAGE_TAG: {{ .Values.controllerManager.broadcastImageTag | quote }}
+  BROADCAST_NODE_ROLE: {{ default (printf "%s-broadcast-node-role" (include "daemonjob.fullname" . )) .Values.controllerManager.broadcastNodeRole | quote }}
   BROADCAST_ROLE: {{ default (printf "%s-broadcast-role" (include "daemonjob.fullname" . )) .Values.controllerManager.broadcastRole | quote }}

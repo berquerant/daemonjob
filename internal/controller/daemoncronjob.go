@@ -31,19 +31,21 @@ const (
 	DaemonCronJobResourceSuffix     = "dcj"
 )
 
-func NewDaemonCronJobBroadcastArgs(daemonCronJob *daemonjobv1.DaemonCronJob, clusterRoleName, image string) *DaemonCronJobBroadcastArgs {
+func NewDaemonCronJobBroadcastArgs(daemonCronJob *daemonjobv1.DaemonCronJob, clusterRoleName, nodeClusterRoleName, image string) *DaemonCronJobBroadcastArgs {
 	return &DaemonCronJobBroadcastArgs{
-		DaemonCronJob:   daemonCronJob,
-		ClusterRoleName: clusterRoleName,
-		Image:           image,
+		DaemonCronJob:       daemonCronJob,
+		ClusterRoleName:     clusterRoleName,
+		NodeClusterRoleName: nodeClusterRoleName,
+		Image:               image,
 	}
 }
 
 // DaemonCronJobBroadcastArgs generates the resources required by DaemonCronJob.
 type DaemonCronJobBroadcastArgs struct {
-	DaemonCronJob   *daemonjobv1.DaemonCronJob
-	ClusterRoleName string
-	Image           string
+	DaemonCronJob       *daemonjobv1.DaemonCronJob
+	ClusterRoleName     string
+	NodeClusterRoleName string
+	Image               string
 }
 
 func (a DaemonCronJobBroadcastArgs) AsDaemonJob() *daemonjobv1.DaemonJob {
@@ -65,7 +67,7 @@ func (a DaemonCronJobBroadcastArgs) AsDaemonJob() *daemonjobv1.DaemonJob {
 }
 
 func (a DaemonCronJobBroadcastArgs) daemonJobArgs() *DaemonJobBroadcastArgs {
-	return NewDaemonJobBroadcastArgs(a.AsDaemonJob(), a.ClusterRoleName, a.Image)
+	return NewDaemonJobBroadcastArgs(a.AsDaemonJob(), a.ClusterRoleName, a.NodeClusterRoleName, a.Image)
 }
 
 func (a DaemonCronJobBroadcastArgs) fixCommonLabels(d map[string]string) {
@@ -93,7 +95,15 @@ func (a DaemonCronJobBroadcastArgs) serviceAccountName() string {
 func (a DaemonCronJobBroadcastArgs) ClusterRoleBinding() *rbacv1.ClusterRoleBinding {
 	x := a.daemonJobArgs().ClusterRoleBinding()
 	a.fixCommonLabels(x.Labels)
-	x.Name = a.daemonJobArgs().namespace() + "-" + a.serviceAccountName()
+	x.Name = broadcastClusterRoleBindingName(a.daemonJobArgs().namespace(), a.DaemonCronJob.Name, DaemonCronJobResourceSuffix)
+	x.Subjects[0].Name = a.serviceAccountName()
+	return x
+}
+
+func (a DaemonCronJobBroadcastArgs) RoleBinding() *rbacv1.RoleBinding {
+	x := a.daemonJobArgs().RoleBinding()
+	a.fixCommonLabels(x.Labels)
+	x.Name = a.serviceAccountName()
 	x.Subjects[0].Name = a.serviceAccountName()
 	return x
 }

@@ -226,6 +226,26 @@ func ListDaemonCronJobBroadcastClusterRoleBindings(ctx context.Context, c client
 	})
 }
 
+func ListDaemonJobBroadcastRoleBindings(ctx context.Context, c client.Client, namespace, daemonJobName string) (*rbacv1.RoleBindingList, error) {
+	return List[*rbacv1.RoleBindingList](ctx, c, &client.ListOptions{
+		Namespace: namespace,
+		LabelSelector: labels.SelectorFromSet(map[string]string{
+			DaemonJobLabelDaemonJobName: daemonJobName,
+			DaemonJobLabelRole:          DaemonJobLabelRoleBroadcast,
+		}),
+	})
+}
+
+func ListDaemonCronJobBroadcastRoleBindings(ctx context.Context, c client.Client, namespace, daemonCronJobName string) (*rbacv1.RoleBindingList, error) {
+	return List[*rbacv1.RoleBindingList](ctx, c, &client.ListOptions{
+		Namespace: namespace,
+		LabelSelector: labels.SelectorFromSet(map[string]string{
+			DaemonJobLabelDaemonCronJobName: daemonCronJobName,
+			DaemonJobLabelRole:              DaemonJobLabelRoleBroadcast,
+		}),
+	})
+}
+
 func Exist[T client.Object](ctx context.Context, c client.Client, key client.ObjectKey, opts ...client.GetOption) (bool, error) {
 	_, err := Get[T](ctx, c, key, opts...)
 	switch {

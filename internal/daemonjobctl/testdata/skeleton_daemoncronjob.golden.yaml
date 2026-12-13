@@ -51,6 +51,28 @@ metadata:
   name: my-daemoncronjob-dcj
   namespace: default
 ---
+# RoleBinding for the broadcast CronJob
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/component: broadcast
+    app.kubernetes.io/instance: my-daemoncronjob
+    app.kubernetes.io/managed-by: daemonjob-controller
+    app.kubernetes.io/name: daemonjob
+    daemonjob.berquerant.github.io/daemoncronjob-name: my-daemoncronjob
+    daemonjob.berquerant.github.io/role: broadcast
+  name: my-daemoncronjob-dcj
+  namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: test-role
+subjects:
+- kind: ServiceAccount
+  name: my-daemoncronjob-dcj
+  namespace: default
+---
 # ClusterRoleBinding for the broadcast CronJob
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -63,11 +85,11 @@ metadata:
     daemonjob.berquerant.github.io/daemoncronjob-name: my-daemoncronjob
     daemonjob.berquerant.github.io/namespace: default
     daemonjob.berquerant.github.io/role: broadcast
-  name: default-my-daemoncronjob-dcj
+  name: default-my-daemoncronjob-dcj-a74d14178f10
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: test-role
+  name: test-node-role
 subjects:
 - kind: ServiceAccount
   name: my-daemoncronjob-dcj

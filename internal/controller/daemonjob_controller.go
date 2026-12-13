@@ -46,9 +46,10 @@ import (
 // DaemonJobReconciler reconciles a DaemonJob object
 type DaemonJobReconciler struct {
 	client.Client
-	Scheme         *runtime.Scheme
-	BroadcastImage string
-	BroadcastRole  string
+	Scheme            *runtime.Scheme
+	BroadcastImage    string
+	BroadcastRole     string
+	BroadcastNodeRole string
 }
 
 const daemonJobReconcilerFinalizer = "daemonjobs.daemonjob.berquerant.github.io/finalizer"
@@ -61,6 +62,7 @@ const daemonJobReconcilerFinalizer = "daemonjobs.daemonjob.berquerant.github.io/
 // +kubebuilder:rbac:groups=batch,resources=jobs/status,verbs=get;watch
 // +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterrolebindings,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=rolebindings,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=pods/status,verbs=get;list
 
@@ -169,7 +171,7 @@ func (r *DaemonJobReconciler) deleteWorkerJobsOnNotExistNode(ctx context.Context
 }
 
 func (r *DaemonJobReconciler) broadcastArgs(daemonJob *daemonjobv1.DaemonJob) *DaemonJobBroadcastArgs {
-	return NewDaemonJobBroadcastArgs(daemonJob, r.BroadcastRole, r.BroadcastImage)
+	return NewDaemonJobBroadcastArgs(daemonJob, r.BroadcastRole, r.BroadcastNodeRole, r.BroadcastImage)
 }
 
 func (r *DaemonJobReconciler) applyJob(ctx context.Context, daemonJob *daemonjobv1.DaemonJob) error {
@@ -189,6 +191,9 @@ func (r *DaemonJobReconciler) applyJob(ctx context.Context, daemonJob *daemonjob
 	)
 
 	if err := createOrUpdate(args.ServiceAccount(), "ServiceAccount"); err != nil {
+		return err
+	}
+	if err := createOrUpdate(args.RoleBinding(), "RoleBinding"); err != nil {
 		return err
 	}
 	{
@@ -237,6 +242,12 @@ func (r *DaemonJobReconciler) updateStatus(ctx context.Context, daemonJob *daemo
 			return err
 		}
 		status.SetNotFound("ServiceAccount")
+	}
+	if exist, err := Exist[*rbacv1.RoleBinding](ctx, r.Client, client.ObjectKeyFromObject(args.RoleBinding())); !exist {
+		if err != nil {
+			return err
+		}
+		status.SetNotFound("RoleBinding")
 	}
 	if exist, err := Exist[*rbacv1.ClusterRoleBinding](ctx, r.Client, client.ObjectKeyFromObject(args.ClusterRoleBinding())); !exist {
 		if err != nil {
@@ -330,7 +341,7 @@ func (r *DaemonJobReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&daemonjobv1.DaemonJob{}).
 		Named("daemonjob").
 		Owns(&corev1.ServiceAccount{}).
-		Owns(&rbacv1.ClusterRoleBinding{}).
+		Owns(&rbacv1.RoleBinding{}).
 		Watches(
 			&batchv1.Job{},
 			handler.EnqueueRequestsFromMapFunc(func(_ context.Context, obj client.Object) []reconcile.Request {

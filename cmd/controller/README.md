@@ -20,7 +20,8 @@ This binary initializes a `controller-runtime` Manager, registers the `DaemonJob
 |---|---|---|
 | `--broadcast-image-repository` | `$BROADCAST_IMAGE_REPOSITORY` (**required**) | Container image repository for the broadcast Job. |
 | `--broadcast-image-tag` | `$BROADCAST_IMAGE_TAG` (**required**) | Container image tag for the broadcast Job. |
-| `--broadcast-role` | `$BROADCAST_ROLE` | `ClusterRole` name bound to the broadcast Job's `ServiceAccount`. |
+| `--broadcast-role` | `$BROADCAST_ROLE` | `ClusterRole` name bound via namespace-scoped `RoleBinding` for CR read and worker `Job` creation. |
+| `--broadcast-node-role` | `$BROADCAST_NODE_ROLE` | `ClusterRole` name bound via `ClusterRoleBinding` for cluster-scoped `Node` read access. |
 | `--metrics-bind-address` | `"0"` (disabled) | Bind address for the metrics server (e.g. `:8443` for HTTPS or `:8080` for HTTP). |
 | `--metrics-secure` | `true` | Serve metrics over HTTPS with Kubernetes authn/authz filtering. |
 | `--health-probe-bind-address` | `":8081"` | Bind address for `/healthz` and `/readyz`. |

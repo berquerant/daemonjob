@@ -43,10 +43,14 @@ func (d daemonCronJobControllerTest) run() bool {
 		BeforeEach: func() {
 			By("Creating ClusterRole broad-cast")
 			Expect(k8sClient.Create(ctx, d.broadcastRole())).To(Succeed())
+			By("Creating ClusterRole broad-cast-node")
+			Expect(k8sClient.Create(ctx, d.broadcastNodeRole())).To(Succeed())
 		},
 		AfterEach: func() {
 			By("Cleanup ClusterRole broad-cast")
 			Expect(k8sClient.Delete(ctx, d.broadcastRole())).To(Succeed())
+			By("Cleanup ClusterRole broad-cast-node")
+			Expect(k8sClient.Delete(ctx, d.broadcastNodeRole())).To(Succeed())
 		},
 	}.Run()
 }
@@ -61,12 +65,19 @@ func (daemonCronJobControllerTest) broadcastRole() *rbacv1.ClusterRole {
 	}
 }
 
+func (daemonCronJobControllerTest) broadcastNodeRole() *rbacv1.ClusterRole {
+	return &rbacv1.ClusterRole{
+		Name: "broadcast-node-role",
+	}
+}
+
 func (d daemonCronJobControllerTest) newReconciler() *DaemonCronJobReconciler {
 	return &DaemonCronJobReconciler{
-		Client:         k8sClient,
-		Scheme:         k8sClient.Scheme(),
-		BroadcastImage: d.broadcastImage(),
-		BroadcastRole:  d.broadcastRole().Name,
+		Client:            k8sClient,
+		Scheme:            k8sClient.Scheme(),
+		BroadcastImage:    d.broadcastImage(),
+		BroadcastRole:     d.broadcastRole().Name,
+		BroadcastNodeRole: d.broadcastNodeRole().Name,
 	}
 }
 
@@ -151,13 +162,25 @@ func (d daemonCronJobControllerTest) expectChilrenCreated(daemonCronJob *daemonj
 	sa := saList.Items[0]
 	d.assertShouldHaveCommonLabels(sa.Labels, resourceName)
 
+	by("Should successfully create a RoleBinding")
+	rbList, err := ListDaemonCronJobBroadcastRoleBindings(ctx, k8sClient, namespace, resourceName)
+	Expect(err).To(Succeed())
+	Expect(rbList.Items).To(HaveLen(1))
+	rb := rbList.Items[0]
+	d.assertShouldHaveCommonLabels(rb.Labels, resourceName)
+	Expect(rb.RoleRef.Kind).To(Equal("ClusterRole"))
+	Expect(rb.RoleRef.Name).To(Equal(d.broadcastRole().Name))
+	Expect(rb.Subjects).To(HaveLen(1))
+	Expect(rb.Subjects[0].Namespace).To(Equal(sa.Namespace))
+	Expect(rb.Subjects[0].Name).To(Equal(sa.Name))
+
 	by("Should successfully create a ClusterRoleBinding")
 	crbList, err := ListDaemonCronJobBroadcastClusterRoleBindings(ctx, k8sClient, namespace, resourceName)
 	Expect(err).To(Succeed())
 	Expect(crbList.Items).To(HaveLen(1))
 	crb := crbList.Items[0]
 	d.assertShouldHaveCommonLabels(crb.Labels, resourceName)
-	Expect(crb.RoleRef.Name).To(Equal(d.broadcastRole().Name))
+	Expect(crb.RoleRef.Name).To(Equal(d.broadcastNodeRole().Name))
 	Expect(crb.Subjects).To(HaveLen(1))
 	subject := crb.Subjects[0]
 	Expect(subject.Namespace).To(Equal(sa.Namespace))

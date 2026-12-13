@@ -83,7 +83,7 @@ set_values_broadcast_role_empty() {
   pushd "$chart" > /dev/null
   local __tmp
   __tmp="$(mktemp)"
-  yq '.controllerManager.broadcastRole = ""' values.yaml > "$__tmp"
+  yq '.controllerManager.broadcastRole = "" | .controllerManager.broadcastNodeRole = ""' values.yaml > "$__tmp"
   cat "$__tmp" > values.yaml
   popd > /dev/null
 }
@@ -92,7 +92,10 @@ fix_controller_manager_broadcast_role() {
   pushd "$chart" > /dev/null
   local __tmp
   __tmp="$(mktemp)"
-  sed -E 's/BROADCAST_ROLE: .+/BROADCAST_ROLE: {{ default (printf "%s-broadcast-role" (include "daemonjob.fullname" . )) .Values.controllerManager.broadcastRole | quote }}/' templates/controller-manager.yaml > "$__tmp"
+  sed -E \
+    -e 's/BROADCAST_ROLE: .+/BROADCAST_ROLE: {{ default (printf "%s-broadcast-role" (include "daemonjob.fullname" . )) .Values.controllerManager.broadcastRole | quote }}/' \
+    -e 's/BROADCAST_NODE_ROLE: .+/BROADCAST_NODE_ROLE: {{ default (printf "%s-broadcast-node-role" (include "daemonjob.fullname" . )) .Values.controllerManager.broadcastNodeRole | quote }}/' \
+    templates/controller-manager.yaml > "$__tmp"
   cat "$__tmp" > templates/controller-manager.yaml
   popd > /dev/null
 }
