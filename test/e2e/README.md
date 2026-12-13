@@ -27,12 +27,12 @@ The E2E suite verifies the full operator lifecycle—controller deployment, metr
 
 ## Running E2E Tests
 
-Unit tests (`make test`) explicitly exclude `./test/e2e`. Run the E2E suite via the Makefile targets:
+Unit tests (`mise run test`) explicitly exclude `./test/e2e`. Run the E2E suite via the mise tasks:
 
 ```sh
-make test-e2e       # Spawns K0s cluster, builds/loads images, deploys via kustomize, and runs ./test/e2e
-make test-manifest  # Runs E2E against manifests/install.yaml
-make test-chart     # Runs E2E against charts/daemonjob
+mise run test-e2e       # Spawns K0s cluster, builds/loads images, deploys via kustomize, and runs ./test/e2e
+mise run test-manifest  # Runs E2E against manifests/install.yaml
+mise run test-chart     # Runs E2E against charts/daemonjob
 ```
 
 ## Related Packages

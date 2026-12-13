@@ -39,8 +39,8 @@ This binary initializes a `controller-runtime` Manager, registers the `DaemonJob
 ## Running Locally
 
 ```sh
-make build   # Builds bin/manager
-make run     # Runs cmd/controller/main.go against the current kubeconfig
+mise run build   # Builds bin/manager
+mise run run     # Runs cmd/controller/main.go against the current kubeconfig
 ```
 
 ## Related Packages

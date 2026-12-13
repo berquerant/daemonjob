@@ -36,9 +36,9 @@ This package is the single source of truth for **daemonjob**'s three Custom Reso
 Whenever types or Kubebuilder markers in this package change, regenerate all derived artifacts from the repository root:
 
 ```sh
-make generate        # Updates zz_generated.deepcopy.go
-make manifests       # Updates config/crd/bases/
-make build-installer # Updates manifests/install.yaml
-make chart           # Updates charts/daemonjob/
-make docs            # Updates docs/daemonjob.berquerant.github.io.md
+mise run generate        # Updates zz_generated.deepcopy.go
+mise run manifests       # Updates config/crd/bases/
+mise run build-installer # Updates manifests/install.yaml
+mise run chart           # Updates charts/daemonjob/
+mise run docs            # Updates docs/daemonjob.berquerant.github.io.md
 ```
