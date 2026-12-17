@@ -1,7 +1,7 @@
 controllerManager:
   affinity: {}
   broadcastImageRepository: ghcr.io/berquerant/daemonjob/broadcast
-  broadcastImageTag: 0.0.8
+  broadcastImageTag: 0.0.9
   broadcastNodeRole: ""
   broadcastRole: ""
   manager:
@@ -17,7 +17,7 @@ controllerManager:
       readOnlyRootFilesystem: true
     image:
       repository: ghcr.io/berquerant/daemonjob/manager
-      tag: 0.0.8
+      tag: 0.0.9
     resources:
       limits:
         cpu: 500m
