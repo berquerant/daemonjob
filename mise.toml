@@ -15,7 +15,7 @@ golangci-lint = "2.16.0"
 
 [env]
 KUBECONFIG = "{{config_root}}/tmp/.kubeconfig"
-K0S_VERSION = "v1.36.8-k0s.0"
+K0S_VERSION = "v1.36.8-k0s.0@sha256:cefb2bc46937cbec251d0eb95424d604df941ac22abc616d2d8aa223d1ce2c66"
 CERTMANAGER_VERSION = "v1.21.3"
 IMAGE_REGISTRY = "ghcr.io/berquerant/daemonjob"
 CACHE_DIR = "tmp/cache"
