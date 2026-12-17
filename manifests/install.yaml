@@ -31160,7 +31160,7 @@ subjects:
 apiVersion: v1
 data:
   BROADCAST_IMAGE_REPOSITORY: ghcr.io/berquerant/daemonjob/broadcast
-  BROADCAST_IMAGE_TAG: 0.0.8
+  BROADCAST_IMAGE_TAG: 0.0.9
   BROADCAST_NODE_ROLE: daemonjob-broadcast-node-role
   BROADCAST_ROLE: daemonjob-broadcast-role
 kind: ConfigMap
@@ -31221,7 +31221,7 @@ spec:
         envFrom:
         - configMapRef:
             name: daemonjob-controller-manager
-        image: ghcr.io/berquerant/daemonjob/manager:0.0.8
+        image: ghcr.io/berquerant/daemonjob/manager:0.0.9
         livenessProbe:
           httpGet:
             path: /healthz
