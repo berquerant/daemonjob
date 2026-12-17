@@ -85,12 +85,12 @@ Renovate ignores these dependencies, so upgrade them manually.
 | `k8s.io/*` modules | [go.mod](go.mod) | `v0.Y.Z` (all of them, including indirect ones such as `k8s.io/streaming`) |
 | `controller-runtime` | [go.mod](go.mod) | The release line matching `k8s.io/*` `v0.Y` |
 | `kubectl` | [mise.toml](mise.toml) | `1.Y.Z` |
-| `K0S_VERSION` (E2E cluster) | [mise.toml](mise.toml) | `v1.Y.Z-k0s.N` (Docker tag; GitHub release is `v1.Y.Z+k0s.N`) |
+| `K0S_VERSION` (E2E cluster) | [mise.toml](mise.toml) | `v1.Y.Z-k0s.N@sha256:<digest>` (Docker tag + multi-arch index digest; GitHub release is `v1.Y.Z+k0s.N`) |
 | `controller-gen` | [mise.toml](mise.toml) | A `controller-tools` release compatible with `k8s.io/*` `v0.Y` |
 | `setup-envtest` & envtest assets | [mise.toml](mise.toml) | `setup-envtest` pinned to `release-0.Y`; envtest assets derived from `k8s.io/api` as `1.Y` (latest `1.Y.x`) |
 
-1. Decide the versions: check [controller-runtime](https://github.com/kubernetes-sigs/controller-runtime/releases), [controller-tools](https://github.com/kubernetes-sigs/controller-tools/releases) and [k0s](https://github.com/k0sproject/k0s/releases) releases, and confirm the k0s image exists (`docker manifest inspect docker.io/k0sproject/k0s:v1.Y.Z-k0s.N`).
-2. Create a branch and run `./hack/update-k8s-deps.sh <k8s-version> <controller-runtime-version> [controller-tools-version] [k0s-version]`, e.g. `./hack/update-k8s-deps.sh 1.36.8 0.24.1 v0.21.0 v1.36.8-k0s.0`.
+1. Decide the versions: check [controller-runtime](https://github.com/kubernetes-sigs/controller-runtime/releases), [controller-tools](https://github.com/kubernetes-sigs/controller-tools/releases) and [k0s](https://github.com/k0sproject/k0s/releases) releases, confirm the k0s image exists, and resolve its multi-arch index digest (`docker buildx imagetools inspect docker.io/k0sproject/k0s:v1.Y.Z-k0s.N`).
+2. Create a branch and run `./hack/update-k8s-deps.sh <k8s-version> <controller-runtime-version> [controller-tools-version] [k0s-version]`, e.g. `./hack/update-k8s-deps.sh 1.36.8 0.24.1 v0.21.0 v1.36.8-k0s.0@sha256:<digest>`.
    It updates `go.mod`, `go.sum`, and [mise.toml](mise.toml).
 3. Confirm that every `k8s.io/*` module in `go.mod` is `v0.Y.Z` (`go list -m all | grep -E '^k8s\.io/'`).
 4. Refresh local tools: `mise install && mise run clean`.

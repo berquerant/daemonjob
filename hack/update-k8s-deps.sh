@@ -8,7 +8,7 @@
 #   ./hack/update-k8s-deps.sh <k8s-version> <controller-runtime-version> [controller-tools-version] [k0s-version]
 #
 # Example:
-#   ./hack/update-k8s-deps.sh 1.36.3 0.24.1 v0.21.0 v1.36.2-k0s.0
+#   ./hack/update-k8s-deps.sh 1.36.3 0.24.1 v0.21.0 v1.36.2-k0s.0@sha256:<digest>
 #
 
 set -eo pipefail
@@ -32,10 +32,10 @@ Usage: ${0##*/} <k8s-version> <controller-runtime-version> [controller-tools-ver
   k8s-version:                e.g. 1.36.3 or v1.36.3
   controller-runtime-version: e.g. 0.24.1 or v0.24.1
   controller-tools-version:   e.g. v0.21.0 (optional)
-  k0s-version:                e.g. v1.36.2-k0s.0 (optional)
+  k0s-version:                e.g. v1.36.2-k0s.0@sha256:<digest> (optional)
 
 Examples:
-  ${0##*/} 1.36.3 0.24.1 v0.21.0 v1.36.2-k0s.0
+  ${0##*/} 1.36.3 0.24.1 v0.21.0 v1.36.2-k0s.0@sha256:<digest>
 EOS
   exit 1
 fi
@@ -77,8 +77,11 @@ if [[ -f "$mise_file" ]]; then
 
   if [[ -n "$k0s_ver" ]]; then
     readonly clean_k0s_ver="${k0s_ver}"
+    if [[ "$clean_k0s_ver" != *@sha256:* ]]; then
+      log "Warning: k0s-version '${clean_k0s_ver}' is not digest-pinned (expected v1.Y.Z-k0s.N@sha256:<digest>)."
+    fi
     log "Updating K0S_VERSION in ${mise_file} to ${clean_k0s_ver}..."
-    replace_in_file "s/^K0S_VERSION = \"v[0-9]+\.[0-9]+\.[0-9]+-k0s\.[0-9]+\"/K0S_VERSION = \"${clean_k0s_ver}\"/" "$mise_file"
+    replace_in_file "s/^K0S_VERSION = \"v[0-9]+\.[0-9]+\.[0-9]+-k0s\.[0-9]+(@sha256:[0-9a-f]+)?\"/K0S_VERSION = \"${clean_k0s_ver}\"/" "$mise_file"
   fi
 fi
 

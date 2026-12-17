@@ -101,6 +101,7 @@ mise run test-e2e    # Spawns local K0s cluster and executes full E2E suite
 - **Complete Condition Lifecycle**: Always populate `ObservedGeneration` on `metav1.Condition`, return immediately after recording `NotFound` precondition failures, and transition `Progressing` to `False` when terminal (`Complete`/`Degraded`) states are reached.
 - **Fail-Fast Startup & Graceful Runner Execution**: Validate all required runtime flags and environment variables (`BROADCAST_IMAGE_*`, `BROADCAST_ROLE`, `BROADCAST_NODE_ROLE`, `CONTROLLER_UID`) at startup before launching control loops, wire OS signal handling with bounded context timeouts in runners, and mount both `go.mod` and `go.sum` during Docker `go mod download`.
 - **Minimal Dependencies & Portable Scripts**: Never import `k8s.io/kubernetes` directly (use `k8s.io/api`, `k8s.io/apimachinery`, `k8s.io/client-go`, and `sigs.k8s.io/controller-runtime` only), keep `hack/*.sh` portable across macOS and Linux (avoid `sed -i ''`), and ensure license checks cover all binaries (`./cmd/...`).
+- **Digest-Pinned External Container Images**: Pin external container images used in Dockerfiles (`Dockerfile`, `broadcast/Dockerfile`, specifying full Go patch version matching `mise.toml`), sample manifests (`config/samples/*.yaml`), E2E tests (`test/e2e/`), and E2E cluster provisioning (`K0S_VERSION` in `mise.toml`) to their multi-arch OCI index / manifest list `@sha256:<digest>`.
 
 ---
 
@@ -114,7 +115,7 @@ When asked to upgrade Kubernetes libraries (e.g. `k8s.io/*`, `sigs.k8s.io/contro
    - Dynamically inspect `go.mod` (e.g. `go list -m all | grep -E '^k8s\.io/'`) at execution time to identify active `k8s.io/*` dependencies rather than relying on hardcoded module lists.
 3. **`controller-runtime` (`CR`)**: Select matching version from [controller-runtime Releases](https://github.com/kubernetes-sigs/controller-runtime/releases).
 4. **`controller-tools` (`CT`)**: Select matching version from [controller-tools Releases](https://github.com/kubernetes-sigs/controller-tools/releases).
-5. **`k0s` (`K0S`)**: Select the same patch version as the target Kubernetes version from [k0s Releases](https://github.com/k0sproject/k0s/releases) (e.g. `v1.31.2-k0s.0`; the GitHub release is named `v1.31.2+k0s.0` but the Docker tag uses `-k0s.0`). Verify the image exists with `docker manifest inspect docker.io/k0sproject/k0s:<tag>`.
+5. **`k0s` (`K0S`)**: Select the same patch version as the target Kubernetes version from [k0s Releases](https://github.com/k0sproject/k0s/releases) (e.g. `v1.31.2-k0s.0`; the GitHub release is named `v1.31.2+k0s.0` but the Docker tag uses `-k0s.0`). Verify the image exists and resolve its multi-arch index digest with `docker buildx imagetools inspect docker.io/k0sproject/k0s:<tag>` so `K0S_VERSION` is pinned as `<tag>@sha256:<digest>`.
 6. **`envtest`**: Do not pin a patch version for envtest assets; `mise.toml` (`[tasks.test]`) derives `1.Y` from `k8s.io/api`, while `setup-envtest` itself is pinned to the matching `controller-runtime` `release-0.Y` branch in `mise.toml`.
 7. **`kubectl`**: `kubectl` in `mise.toml` must equal the target Kubernetes version.
 
@@ -123,7 +124,7 @@ Run `./hack/update-k8s-deps.sh` to update `go.mod` and `mise.toml`:
 
 ```bash
 # Usage: ./hack/update-k8s-deps.sh <k8s-version> <controller-runtime-version> [controller-tools-version] [k0s-version]
-./hack/update-k8s-deps.sh 1.31.2 0.19.3 v0.16.5 v1.31.2-k0s.0
+./hack/update-k8s-deps.sh 1.31.2 0.19.3 v0.16.5 v1.31.2-k0s.0@sha256:<digest>
 ```
 
 ### Step 3: Refresh Local Tools
