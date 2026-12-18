@@ -25,7 +25,7 @@ jobs:
           persist-credentials: true
           fetch-depth: 0
       - name: Set up mise
-        uses: jdx/mise-action@v5.6.0
+        uses: jdx/mise-action@v5.6.1
         with:
           cache: false
       - name: Validate inputs
