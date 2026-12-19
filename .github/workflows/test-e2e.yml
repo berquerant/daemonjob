@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up mise
-        uses: jdx/mise-action@v5.6.1
+        uses: jdx/mise-action@v5.6.2
       - name: Cache docker local
         id: cache-docker-local
         uses: $/.github/actions/cache-docker-local
