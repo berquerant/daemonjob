@@ -40,7 +40,6 @@ spec:
             name: main
             resources: {}
           restartPolicy: Never
-status: {}
 ---
 # ServiceAccount for the broadcast Job
 apiVersion: v1

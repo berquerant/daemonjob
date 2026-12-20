@@ -82,7 +82,7 @@ DaemonCronJobSet and its associated resources may be assigned the following labe
 
   - daemonjob.berquerant.github.io/daemoncronjobset-name: The name of the originating DaemonCronJobSet.
   - daemonjob.berquerant.github.io/node: The name of the specific node the resource is assigned to.
-  - daemonjob.berquerant.github.io/role: The role of the Job: either broadcast or worker.
+  - daemonjob.berquerant.github.io/role: The role of the Job (worker).
   - daemonjob.berquerant.github.io/namespace: The namespace of the originating DaemonCronJobSet.
 
 
@@ -134,7 +134,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `cronJobTemplate` _[DaemonCronJobSetTemplateSpec](#daemoncronjobsettemplatespec)_ | CronJobTemplate specifies the cronjob that will be created when executing a DaemonCronJob. |  | Required: \{\} <br /> |
+| `cronJobTemplate` _[DaemonCronJobSetTemplateSpec](#daemoncronjobsettemplatespec)_ | CronJobTemplate specifies the cronjob that will be created for each node when executing a DaemonCronJobSet. |  | Required: \{\} <br /> |
 | `nodeSelector` _object (keys:string, values:string)_ | nodeSelector is a selector which must be true for the job to fit on a node.<br />Selector which must match a node's labels for the job to be scheduled on that node.<br />More info: https://kubernetes.io/docs/concepts/configuration/assign-pod-node |  | Optional: \{\} <br /> |
 
 
@@ -156,21 +156,6 @@ _Appears in:_
 | `numberAvailable` _integer_ | The number of nodes that should be created the daemon cronjobs and have one or more of the daemon cronjobs available. |  | Optional: \{\} <br /> |
 
 
-#### DaemonCronJobSetTemplateMeta
-
-
-
-
-
-
-
-_Appears in:_
-- [DaemonCronJobSetTemplateSpec](#daemoncronjobsettemplatespec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `labels` _object (keys:string, values:string)_ | Labels is a map of string keys and values that can be used to organize and categorize (scope and select) objects.<br />May match selectors of replication controllers and services.<br />More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels |  | Optional: \{\} <br /> |
-| `annotations` _object (keys:string, values:string)_ | Annotations is an unstructured key value map stored with a resource that may be set by<br />external tools to store and retrieve arbitrary metadata.<br />They are not queryable and should be preserved when modifying objects.<br />More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations |  | Optional: \{\} <br /> |
 
 
 #### DaemonCronJobSetTemplateSpec
@@ -186,7 +171,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `metadata` _[DaemonCronJobSetTemplateMeta](#daemoncronjobsettemplatemeta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  | Optional: \{\} <br /> |
+| `metadata` _[DaemonJobTemplateMeta](#daemonjobtemplatemeta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  | Optional: \{\} <br /> |
 | `spec` _[CronJobSpec](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#cronjobspec-v1-batch)_ | Specification of the desired behavior of a cron job, including the schedule.<br />More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#spec-and-status |  | Required: \{\} <br /> |
 
 
@@ -194,7 +179,7 @@ _Appears in:_
 
 
 
-DaemonCronJobSpec defines the desired state of DaemonCronJob
+DaemonCronJobSpec defines the desired state of DaemonCronJob.
 
 
 
@@ -224,21 +209,6 @@ _Appears in:_
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#condition-v1-meta) array_ | Conditions represent the current state of the DaemonCronJob resource.<br />Each condition has a unique type and reflects the status of a specific aspect of the resource.<br />Standard condition types include:<br />- "Available": the resource is fully functional<br />- "Degraded": the resource failed to reach or maintain its desired state<br />The status of each condition is one of True, False, or Unknown. |  | Optional: \{\} <br /> |
 
 
-#### DaemonCronJobTemplateMeta
-
-
-
-
-
-
-
-_Appears in:_
-- [DaemonCronJobTemplateSpec](#daemoncronjobtemplatespec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `labels` _object (keys:string, values:string)_ | Labels is a map of string keys and values that can be used to organize and categorize (scope and select) objects.<br />May match selectors of replication controllers and services.<br />More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels |  | Optional: \{\} <br /> |
-| `annotations` _object (keys:string, values:string)_ | Annotations is an unstructured key value map stored with a resource that may be set by<br />external tools to store and retrieve arbitrary metadata.<br />They are not queryable and should be preserved when modifying objects.<br />More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations |  | Optional: \{\} <br /> |
 
 
 #### DaemonCronJobTemplateSpec
@@ -254,7 +224,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `metadata` _[DaemonCronJobTemplateMeta](#daemoncronjobtemplatemeta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  | Optional: \{\} <br /> |
+| `metadata` _[DaemonJobTemplateMeta](#daemonjobtemplatemeta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  | Optional: \{\} <br /> |
 | `spec` _[CronJobSpec](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#cronjobspec-v1-batch)_ | Specification of the desired behavior of a cron job, including the schedule.<br />More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#spec-and-status |  | Required: \{\} <br /> |
 
 
@@ -381,6 +351,8 @@ _Appears in:_
 
 
 _Appears in:_
+- [DaemonCronJobSetTemplateSpec](#daemoncronjobsettemplatespec)
+- [DaemonCronJobTemplateSpec](#daemoncronjobtemplatespec)
 - [DaemonJobTemplateSpec](#daemonjobtemplatespec)
 
 | Field | Description | Default | Validation |

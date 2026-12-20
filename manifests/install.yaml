@@ -10791,7 +10791,7 @@ spec:
 
             - daemonjob.berquerant.github.io/daemoncronjobset-name: The name of the originating DaemonCronJobSet.
             - daemonjob.berquerant.github.io/node: The name of the specific node the resource is assigned to.
-            - daemonjob.berquerant.github.io/role: The role of the Job: either broadcast or worker.
+            - daemonjob.berquerant.github.io/role: The role of the Job (worker).
             - daemonjob.berquerant.github.io/namespace: The namespace of the originating DaemonCronJobSet.
         properties:
           apiVersion:
@@ -10816,7 +10816,7 @@ spec:
             properties:
               cronJobTemplate:
                 description: CronJobTemplate specifies the cronjob that will be created
-                  when executing a DaemonCronJob.
+                  for each node when executing a DaemonCronJobSet.
                 properties:
                   metadata:
                     description: |-

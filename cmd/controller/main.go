@@ -59,207 +59,236 @@ func init() {
 	// +kubebuilder:scaffold:scheme
 }
 
-// nolint:gocyclo
-func main() {
-	var metricsAddr string
-	var metricsCertPath, metricsCertName, metricsCertKey string
-	var webhookCertPath, webhookCertName, webhookCertKey string
-	var enableLeaderElection bool
-	var probeAddr string
-	var secureMetrics bool
-	var enableHTTP2 bool
-	var tlsOpts []func(*tls.Config)
-	var broadcastImageRepository string
-	var broadcastImageTag string
-	var broadcastRole string
-	var broadcastNodeRole string
-	flag.StringVar(&metricsAddr, "metrics-bind-address", "0", "The address the metrics endpoint binds to. "+
+type controllerConfig struct {
+	metricsAddr              string
+	metricsCertPath          string
+	metricsCertName          string
+	metricsCertKey           string
+	webhookCertPath          string
+	webhookCertName          string
+	webhookCertKey           string
+	enableLeaderElection     bool
+	probeAddr                string
+	secureMetrics            bool
+	enableHTTP2              bool
+	broadcastImageRepository string
+	broadcastImageTag        string
+	broadcastRole            string
+	broadcastNodeRole        string
+}
+
+func parseFlags(
+	fs *flag.FlagSet,
+	args []string,
+	getenv func(string) string,
+) (*controllerConfig, zap.Options, error) {
+	cfg := &controllerConfig{}
+	fs.StringVar(&cfg.metricsAddr, "metrics-bind-address", "0", "The address the metrics endpoint binds to. "+
 		"Use :8443 for HTTPS or :8080 for HTTP, or leave as 0 to disable the metrics service.")
-	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
-	flag.BoolVar(&enableLeaderElection, "leader-elect", false,
+	fs.StringVar(&cfg.probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
+	fs.BoolVar(&cfg.enableLeaderElection, "leader-elect", false,
 		"Enable leader election for controller manager. "+
 			"Enabling this will ensure there is only one active controller manager.")
-	flag.BoolVar(&secureMetrics, "metrics-secure", true,
+	fs.BoolVar(&cfg.secureMetrics, "metrics-secure", true,
 		"If set, the metrics endpoint is served securely via HTTPS. Use --metrics-secure=false to use HTTP instead.")
-	flag.StringVar(&webhookCertPath, "webhook-cert-path", "", "The directory that contains the webhook certificate.")
-	flag.StringVar(&webhookCertName, "webhook-cert-name", "tls.crt", "The name of the webhook certificate file.")
-	flag.StringVar(&webhookCertKey, "webhook-cert-key", "tls.key", "The name of the webhook key file.")
-	flag.StringVar(&metricsCertPath, "metrics-cert-path", "",
+	fs.StringVar(&cfg.webhookCertPath, "webhook-cert-path", "", "The directory that contains the webhook certificate.")
+	fs.StringVar(&cfg.webhookCertName, "webhook-cert-name", "tls.crt", "The name of the webhook certificate file.")
+	fs.StringVar(&cfg.webhookCertKey, "webhook-cert-key", "tls.key", "The name of the webhook key file.")
+	fs.StringVar(&cfg.metricsCertPath, "metrics-cert-path", "",
 		"The directory that contains the metrics server certificate.")
-	flag.StringVar(&metricsCertName, "metrics-cert-name", "tls.crt", "The name of the metrics server certificate file.")
-	flag.StringVar(&metricsCertKey, "metrics-cert-key", "tls.key", "The name of the metrics server key file.")
-	flag.BoolVar(&enableHTTP2, "enable-http2", false,
+	fs.StringVar(&cfg.metricsCertName, "metrics-cert-name", "tls.crt", "The name of the metrics server certificate file.")
+	fs.StringVar(&cfg.metricsCertKey, "metrics-cert-key", "tls.key", "The name of the metrics server key file.")
+	fs.BoolVar(&cfg.enableHTTP2, "enable-http2", false,
 		"If set, HTTP/2 will be enabled for the metrics and webhook servers")
-	flag.StringVar(&broadcastImageRepository, "broadcast-image-repository",
-		os.Getenv("BROADCAST_IMAGE_REPOSITORY"), "The repository of the broadcast container image.")
-	flag.StringVar(&broadcastImageTag, "broadcast-image-tag",
-		os.Getenv("BROADCAST_IMAGE_TAG"), "The tag of the broadcast container image.")
-	flag.StringVar(&broadcastRole, "broadcast-role",
-		os.Getenv("BROADCAST_ROLE"), "The name of the ClusterRole bound via RoleBinding for the broadcast container.")
-	flag.StringVar(&broadcastNodeRole, "broadcast-node-role",
-		os.Getenv("BROADCAST_NODE_ROLE"), "The name of the ClusterRole bound via ClusterRoleBinding for node read access.")
+	fs.StringVar(&cfg.broadcastImageRepository, "broadcast-image-repository",
+		getenv("BROADCAST_IMAGE_REPOSITORY"), "The repository of the broadcast container image.")
+	fs.StringVar(&cfg.broadcastImageTag, "broadcast-image-tag",
+		getenv("BROADCAST_IMAGE_TAG"), "The tag of the broadcast container image.")
+	fs.StringVar(&cfg.broadcastRole, "broadcast-role",
+		getenv("BROADCAST_ROLE"),
+		"The name of the ClusterRole bound via RoleBinding for the broadcast container.")
+	fs.StringVar(&cfg.broadcastNodeRole, "broadcast-node-role",
+		getenv("BROADCAST_NODE_ROLE"),
+		"The name of the ClusterRole bound via ClusterRoleBinding for node read access.")
+
 	opts := zap.Options{
 		Development: true,
 	}
-	opts.BindFlags(flag.CommandLine)
-	flag.Parse()
+	opts.BindFlags(fs)
+	if err := fs.Parse(args); err != nil {
+		return nil, opts, err
+	}
+	return cfg, opts, nil
+}
 
-	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
+func (c *controllerConfig) validate() (string, error) {
+	if c.broadcastImageRepository == "" {
+		return "broadcast-image-repository should not be empty", errInvalidBroadcastImage
+	}
+	if c.broadcastImageTag == "" {
+		return "broadcast-image-tag should not be empty", errInvalidBroadcastImage
+	}
+	if c.broadcastRole == "" {
+		return "broadcast-role should not be empty", errInvalidBroadcastRole
+	}
+	if c.broadcastNodeRole == "" {
+		return "broadcast-node-role should not be empty", errInvalidBroadcastRole
+	}
+	return "", nil
+}
 
-	if broadcastImageRepository == "" {
-		setupLog.Error(errInvalidBroadcastImage, "broadcast-image-repository should not be empty!")
-		os.Exit(1)
-	}
-	if broadcastImageTag == "" {
-		setupLog.Error(errInvalidBroadcastImage, "broadcast-image-tag should not be empty!")
-		os.Exit(1)
-	}
-	if broadcastRole == "" {
-		setupLog.Error(errInvalidBroadcastRole, "broadcast-role should not be empty!")
-		os.Exit(1)
-	}
-	if broadcastNodeRole == "" {
-		setupLog.Error(errInvalidBroadcastRole, "broadcast-node-role should not be empty!")
-		os.Exit(1)
-	}
-	broadcastImage := broadcastImageRepository + ":" + broadcastImageTag
+func (c *controllerConfig) broadcastImage() string {
+	return c.broadcastImageRepository + ":" + c.broadcastImageTag
+}
 
-	// if the enable-http2 flag is false (the default), http/2 should be disabled
-	// due to its vulnerabilities. More specifically, disabling http/2 will
-	// prevent from being vulnerable to the HTTP/2 Stream Cancellation and
-	// Rapid Reset CVEs. For more information see:
+func buildTLSOpts(enableHTTP2 bool) []func(*tls.Config) {
+	if enableHTTP2 {
+		return nil
+	}
+	// If enable-http2 is false (the default), disable HTTP/2 to mitigate
+	// HTTP/2 Stream Cancellation and Rapid Reset CVEs:
 	// - https://github.com/advisories/GHSA-qppj-fm5r-hxr3
 	// - https://github.com/advisories/GHSA-4374-p667-p6c8
 	disableHTTP2 := func(c *tls.Config) {
 		setupLog.Info("Disabling HTTP/2")
 		c.NextProtos = []string{"http/1.1"}
 	}
+	return []func(*tls.Config){disableHTTP2}
+}
 
-	if !enableHTTP2 {
-		tlsOpts = append(tlsOpts, disableHTTP2)
+func buildWebhookServer(cfg *controllerConfig, tlsOpts []func(*tls.Config)) webhook.Server {
+	opts := webhook.Options{
+		TLSOpts: tlsOpts,
 	}
-
-	// Initial webhook TLS options
-	webhookTLSOpts := tlsOpts
-	webhookServerOptions := webhook.Options{
-		TLSOpts: webhookTLSOpts,
-	}
-
-	if len(webhookCertPath) > 0 {
+	if len(cfg.webhookCertPath) > 0 {
 		setupLog.Info("Initializing webhook certificate watcher using provided certificates",
-			"webhook-cert-path", webhookCertPath, "webhook-cert-name", webhookCertName, "webhook-cert-key", webhookCertKey)
+			"webhook-cert-path", cfg.webhookCertPath,
+			"webhook-cert-name", cfg.webhookCertName,
+			"webhook-cert-key", cfg.webhookCertKey)
 
-		webhookServerOptions.CertDir = webhookCertPath
-		webhookServerOptions.CertName = webhookCertName
-		webhookServerOptions.KeyName = webhookCertKey
+		opts.CertDir = cfg.webhookCertPath
+		opts.CertName = cfg.webhookCertName
+		opts.KeyName = cfg.webhookCertKey
 	}
+	return webhook.NewServer(opts)
+}
 
-	webhookServer := webhook.NewServer(webhookServerOptions)
-
-	// Metrics endpoint is enabled in 'config/default/kustomization.yaml'. The Metrics options configure the server.
+func buildMetricsServerOptions(cfg *controllerConfig, tlsOpts []func(*tls.Config)) metricsserver.Options {
+	// Metrics endpoint is enabled in 'config/default/kustomization.yaml'.
 	// More info:
-	// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.23.3/pkg/metrics/server
+	// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.24.1/pkg/metrics/server
 	// - https://book.kubebuilder.io/reference/metrics.html
-	metricsServerOptions := metricsserver.Options{
-		BindAddress:   metricsAddr,
-		SecureServing: secureMetrics,
+	opts := metricsserver.Options{
+		BindAddress:   cfg.metricsAddr,
+		SecureServing: cfg.secureMetrics,
 		TLSOpts:       tlsOpts,
 	}
-
-	if secureMetrics {
-		// FilterProvider is used to protect the metrics endpoint with authn/authz.
-		// These configurations ensure that only authorized users and service accounts
-		// can access the metrics endpoint. The RBAC are configured in 'config/rbac/kustomization.yaml'. More info:
-		// https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.23.3/pkg/metrics/filters#WithAuthenticationAndAuthorization
-		metricsServerOptions.FilterProvider = filters.WithAuthenticationAndAuthorization
+	if cfg.secureMetrics {
+		// FilterProvider protects the metrics endpoint with Kubernetes authn/authz.
+		// RBAC is configured in 'config/rbac/kustomization.yaml'. More info:
+		// https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.24.1/pkg/metrics/filters#WithAuthenticationAndAuthorization
+		opts.FilterProvider = filters.WithAuthenticationAndAuthorization
 	}
-
-	// If the certificate is not specified, controller-runtime will automatically
-	// generate self-signed certificates for the metrics server. While convenient for development and testing,
-	// this setup is not recommended for production.
-	//
-	// TODO(user): If you enable certManager, uncomment the following lines:
-	// - [METRICS-WITH-CERTS] at config/default/kustomization.yaml to generate and use certificates
-	// managed by cert-manager for the metrics server.
-	// - [PROMETHEUS-WITH-CERTS] at config/prometheus/kustomization.yaml for TLS certification.
-	if len(metricsCertPath) > 0 {
+	// If no certificate is specified, controller-runtime generates self-signed certificates
+	// for the metrics server. For production, supply cert-manager certificates via --metrics-cert-path.
+	if len(cfg.metricsCertPath) > 0 {
 		setupLog.Info("Initializing metrics certificate watcher using provided certificates",
-			"metrics-cert-path", metricsCertPath, "metrics-cert-name", metricsCertName, "metrics-cert-key", metricsCertKey)
+			"metrics-cert-path", cfg.metricsCertPath,
+			"metrics-cert-name", cfg.metricsCertName,
+			"metrics-cert-key", cfg.metricsCertKey)
 
-		metricsServerOptions.CertDir = metricsCertPath
-		metricsServerOptions.CertName = metricsCertName
-		metricsServerOptions.KeyName = metricsCertKey
+		opts.CertDir = cfg.metricsCertPath
+		opts.CertName = cfg.metricsCertName
+		opts.KeyName = cfg.metricsCertKey
 	}
+	return opts
+}
 
-	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
-		Scheme:                 scheme,
-		Metrics:                metricsServerOptions,
-		WebhookServer:          webhookServer,
-		HealthProbeBindAddress: probeAddr,
-		Cache: cache.Options{
-			ByObject: map[client.Object]cache.ByObject{
-				&corev1.Node{}: {
-					Transform: func(obj any) (any, error) {
-						node, ok := obj.(*corev1.Node)
-						if !ok {
-							return obj, nil
-						}
-						// Save metadata only to save memory
-						return &corev1.Node{
-							TypeMeta:   node.TypeMeta,
-							ObjectMeta: node.ObjectMeta,
-						}, nil
-					},
-				},
-			},
-		},
-		LeaderElection:   enableLeaderElection,
-		LeaderElectionID: "1e98011f.berquerant.github.io",
-		// LeaderElectionReleaseOnCancel defines if the leader should step down voluntarily
-		// when the Manager ends. This requires the binary to immediately end when the
-		// Manager is stopped, otherwise, this setting is unsafe. Setting this significantly
-		// speeds up voluntary leader transitions as the new leader don't have to wait
-		// LeaseDuration time first.
-		//
-		// In the default scaffold provided, the program ends immediately after
-		// the manager stops, so would be fine to enable this option. However,
-		// if you are doing or is intended to do any operation such as perform cleanups
-		// after the manager stops then its usage might be unsafe.
-		// LeaderElectionReleaseOnCancel: true,
-	})
-	if err != nil {
-		setupLog.Error(err, "Failed to start manager")
-		os.Exit(1)
+func nodeMetadataTransform(obj any) (any, error) {
+	node, ok := obj.(*corev1.Node)
+	if !ok {
+		return obj, nil
 	}
+	// Retain metadata only to reduce informer cache memory usage.
+	return &corev1.Node{
+		TypeMeta:   node.TypeMeta,
+		ObjectMeta: node.ObjectMeta,
+	}, nil
+}
 
+func registerControllers(mgr ctrl.Manager, cfg *controllerConfig) error {
+	broadcastImage := cfg.broadcastImage()
 	if err := (&controller.DaemonJobReconciler{
 		Client:            mgr.GetClient(),
 		Scheme:            mgr.GetScheme(),
 		BroadcastImage:    broadcastImage,
-		BroadcastRole:     broadcastRole,
-		BroadcastNodeRole: broadcastNodeRole,
+		BroadcastRole:     cfg.broadcastRole,
+		BroadcastNodeRole: cfg.broadcastNodeRole,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "daemonjob")
-		os.Exit(1)
+		return err
 	}
 	if err := (&controller.DaemonCronJobReconciler{
 		Client:            mgr.GetClient(),
 		Scheme:            mgr.GetScheme(),
 		BroadcastImage:    broadcastImage,
-		BroadcastRole:     broadcastRole,
-		BroadcastNodeRole: broadcastNodeRole,
+		BroadcastRole:     cfg.broadcastRole,
+		BroadcastNodeRole: cfg.broadcastNodeRole,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "daemoncronjob")
-		os.Exit(1)
+		return err
 	}
 	if err := (&controller.DaemonCronJobSetReconciler{
 		Client: mgr.GetClient(),
 		Scheme: mgr.GetScheme(),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "daemoncronjobset")
-		os.Exit(1)
+		return err
 	}
 	// +kubebuilder:scaffold:builder
+	return nil
+}
+
+func main() {
+	cfg, opts, err := parseFlags(flag.CommandLine, os.Args[1:], os.Getenv)
+	if err != nil {
+		os.Exit(2)
+	}
+
+	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
+
+	if msg, err := cfg.validate(); err != nil {
+		setupLog.Error(err, msg)
+		os.Exit(1)
+	}
+
+	tlsOpts := buildTLSOpts(cfg.enableHTTP2)
+	webhookServer := buildWebhookServer(cfg, tlsOpts)
+	metricsServerOptions := buildMetricsServerOptions(cfg, tlsOpts)
+
+	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
+		Scheme:                 scheme,
+		Metrics:                metricsServerOptions,
+		WebhookServer:          webhookServer,
+		HealthProbeBindAddress: cfg.probeAddr,
+		Cache: cache.Options{
+			ByObject: map[client.Object]cache.ByObject{
+				&corev1.Node{}: {
+					Transform: nodeMetadataTransform,
+				},
+			},
+		},
+		LeaderElection:   cfg.enableLeaderElection,
+		LeaderElectionID: "1e98011f.berquerant.github.io",
+	})
+	if err != nil {
+		setupLog.Error(err, "Failed to start manager")
+		os.Exit(1)
+	}
+
+	if err := registerControllers(mgr, cfg); err != nil {
+		os.Exit(1)
+	}
 
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		setupLog.Error(err, "Failed to set up health check")

@@ -15,6 +15,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -99,8 +100,11 @@ func runVersion() {
 }
 
 func runSkeleton(args []string) {
-	fs := flag.NewFlagSet("skeleton", flag.ExitOnError)
+	fs := flag.NewFlagSet("skeleton", flag.ContinueOnError)
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			os.Exit(0)
+		}
 		slog.Error("failed to parse flags", "err", err)
 		os.Exit(1)
 	}
@@ -137,7 +141,7 @@ func runSkeleton(args []string) {
 }
 
 func runGenerate(args []string) {
-	fs := flag.NewFlagSet("generate", flag.ExitOnError)
+	fs := flag.NewFlagSet("generate", flag.ContinueOnError)
 	file := fs.String("f", "", "Input manifest YAML file (reads from stdin if omitted)")
 	nodes := fs.String("nodes", "", "Comma-separated list of node names (required)")
 	image := fs.String("broadcast-image", defaultBroadcastImage, "Broadcast container image")
@@ -146,6 +150,9 @@ func runGenerate(args []string) {
 		"Broadcast ClusterRole name for node read access")
 
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			os.Exit(0)
+		}
 		slog.Error("failed to parse flags", "err", err)
 		os.Exit(1)
 	}
