@@ -55,33 +55,44 @@ generate_values_schema() {
   popd > /dev/null
 }
 
+__tmp=""
+cleanup_tmp() {
+  if [[ -n "$__tmp" ]] ; then
+    rm -f "$__tmp"
+  fi
+}
+trap cleanup_tmp EXIT
+
 set_values_broadcast_role_empty() {
   pushd "$chart" > /dev/null
-  local __tmp
   __tmp="$(mktemp)"
   yq '.controllerManager.broadcastRole = "" | .controllerManager.broadcastNodeRole = ""' values.yaml > "$__tmp"
   cat "$__tmp" > values.yaml
+  rm -f "$__tmp"
+  __tmp=""
   popd > /dev/null
 }
 
 fix_controller_manager_broadcast_role() {
   pushd "$chart" > /dev/null
-  local __tmp
   __tmp="$(mktemp)"
   sed -E \
     -e 's/BROADCAST_ROLE: .+/BROADCAST_ROLE: {{ default (printf "%s-broadcast-role" (include "daemonjob.fullname" . )) .Values.controllerManager.broadcastRole | quote }}/' \
     -e 's/BROADCAST_NODE_ROLE: .+/BROADCAST_NODE_ROLE: {{ default (printf "%s-broadcast-node-role" (include "daemonjob.fullname" . )) .Values.controllerManager.broadcastNodeRole | quote }}/' \
     templates/controller-manager.yaml > "$__tmp"
   cat "$__tmp" > templates/controller-manager.yaml
+  rm -f "$__tmp"
+  __tmp=""
   popd > /dev/null
 }
 
 fix_serviceaccount_name() {
   pushd "$chart" > /dev/null
-  local __tmp
   __tmp="$(mktemp)"
   yq '.serviceAccount.name = "daemonjob-controller-manager"' values.yaml > "$__tmp"
   cat "$__tmp" > values.yaml
+  rm -f "$__tmp"
+  __tmp=""
   popd > /dev/null
 }
 

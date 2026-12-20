@@ -26,8 +26,7 @@ runs:
         METADATA: ${{ steps.build-and-push.outputs.metadata }}
       run: |
         set -eo pipefail
-        images="$(mktemp)"
-        echo "$METADATA" |\
-          jq 'to_entries[].value | [(.["image.name"] | split(":")[0]), .["containerimage.digest"]] | join("@")' -r |\
-          xargs > "$images"
-        cosign sign --yes $(cat "$images")
+        mapfile -t images < <(
+          jq -r 'to_entries[].value | [(.["image.name"] | split(":")[0]), .["containerimage.digest"]] | join("@")' <<< "$METADATA"
+        )
+        cosign sign --yes "${images[@]}"

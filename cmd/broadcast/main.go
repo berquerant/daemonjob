@@ -16,7 +16,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
+	"fmt"
 	"os"
 	"time"
 
@@ -27,9 +29,19 @@ import (
 
 const defaultBroadcastTimeout = 5 * time.Minute
 
+var errInvalidTimeout = errors.New("invalid timeout")
+
+func validateTimeout(timeout time.Duration) error {
+	if timeout < 0 {
+		return fmt.Errorf("%w %s: must be non-negative", errInvalidTimeout, timeout)
+	}
+	return nil
+}
+
 func main() {
 	var timeout time.Duration
-	flag.DurationVar(&timeout, "timeout", defaultBroadcastTimeout, "Maximum duration for broadcast execution.")
+	flag.DurationVar(&timeout, "timeout", defaultBroadcastTimeout,
+		"Maximum duration for broadcast execution (0 disables timeout).")
 	opts := zap.Options{
 		Development: true,
 	}
@@ -40,6 +52,7 @@ func main() {
 	log := ctrl.Log.WithName("broadcast-main")
 
 	if err := run(timeout); err != nil {
+		log.Error(err, "Broadcast job failed")
 		broadcast.WriteTerminationLog(err.Error())
 		os.Exit(1)
 	}
@@ -48,6 +61,10 @@ func main() {
 }
 
 func run(timeout time.Duration) error {
+	if err := validateTimeout(timeout); err != nil {
+		return err
+	}
+
 	cfg, err := broadcast.LoadConfigFromEnv()
 	if err != nil {
 		return err

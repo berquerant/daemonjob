@@ -34,7 +34,8 @@ This binary initializes a `controller-runtime` Manager, registers the `DaemonJob
 | File | Responsibility |
 |---|---|
 | `doc.go` | Package-level command documentation. |
-| `main.go` | Scheme registration, CLI flag parsing, manager setup, reconciler wiring, and lifecycle startup. |
+| `main.go` | Scheme registration, CLI flag parsing and validation, manager setup, reconciler wiring, and lifecycle startup. |
+| `main_test.go` | Unit tests for flag/environment validation and node cache metadata transformation. |
 
 ## Running Locally
 

@@ -22,16 +22,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
-// NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
-
 // DaemonJobSpec defines the desired state of DaemonJob.
 type DaemonJobSpec struct {
-	// INSERT ADDITIONAL SPEC FIELDS - desired state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
-	// The following markers will use OpenAPI v3 schema to validate the value
-	// More info: https://book.kubebuilder.io/reference/markers/crd-validation.html
-
 	// JobTemplate specifies the job that will be created when executing a DaemonJob.
 	// +required
 	JobTemplate DaemonJobTemplateSpec `json:"jobTemplate"`
@@ -161,9 +153,6 @@ const (
 
 // DaemonJobStatus defines the observed state of DaemonJob.
 type DaemonJobStatus struct {
-	// INSERT ADDITIONAL STATUS FIELD - define observed state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
-
 	// For Kubernetes API conventions, see:
 	// https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md#typical-status-properties
 
@@ -212,15 +201,15 @@ type DaemonJob struct {
 
 	// Metadata is a standard object metadata.
 	// +optional
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.ObjectMeta `json:"metadata,omitzero"`
 
 	// Spec defines the desired state of DaemonJob.
 	// +required
-	Spec DaemonJobSpec `json:"spec,omitempty"`
+	Spec DaemonJobSpec `json:"spec"`
 
 	// Status defines the observed state of DaemonJob.
 	// +optional
-	Status DaemonJobStatus `json:"status,omitempty"`
+	Status DaemonJobStatus `json:"status,omitzero"`
 }
 
 // +kubebuilder:object:root=true

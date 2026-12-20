@@ -8,10 +8,10 @@ images:
   newTag: 0.0.9
 configMapGenerator:
 - literals:
-  - BROADCAST_IMAGE_TAG=0.0.9
   - BROADCAST_ROLE=daemonjob-broadcast-role
   - BROADCAST_NODE_ROLE=daemonjob-broadcast-node-role
   - BROADCAST_IMAGE_REPOSITORY=ghcr.io/berquerant/daemonjob/broadcast
+  - BROADCAST_IMAGE_TAG=0.0.9
   name: controller-manager
   options:
     disableNameSuffixHash: true

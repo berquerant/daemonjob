@@ -21,16 +21,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
-// NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
-
-// DaemonCronJobSpec defines the desired state of DaemonCronJob
+// DaemonCronJobSpec defines the desired state of DaemonCronJob.
 type DaemonCronJobSpec struct {
-	// INSERT ADDITIONAL SPEC FIELDS - desired state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
-	// The following markers will use OpenAPI v3 schema to validate the value
-	// More info: https://book.kubebuilder.io/reference/markers/crd-validation.html
-
 	// CronJobTemplate specifies the cronjob that will be created when executing a DaemonCronJob.
 	// +required
 	CronJobTemplate DaemonCronJobTemplateSpec `json:"cronJobTemplate"`
@@ -49,26 +41,15 @@ type DaemonCronJobTemplateSpec struct {
 	// Metadata is a standard object's metadata.
 	// More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata
 	// +optional
-	Metadata DaemonCronJobTemplateMeta `json:"metadata,omitempty"`
+	Metadata DaemonJobTemplateMeta `json:"metadata,omitempty"`
 	// Specification of the desired behavior of a cron job, including the schedule.
 	// More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#spec-and-status
 	// +required
 	Spec batchv1.CronJobSpec `json:"spec,omitempty"`
 }
 
-type DaemonCronJobTemplateMeta struct {
-	// Labels is a map of string keys and values that can be used to organize and categorize (scope and select) objects.
-	// May match selectors of replication controllers and services.
-	// More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels
-	// +optional
-	Labels map[string]string `json:"labels,omitempty"`
-	// Annotations is an unstructured key value map stored with a resource that may be set by
-	// external tools to store and retrieve arbitrary metadata.
-	// They are not queryable and should be preserved when modifying objects.
-	// More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations
-	// +optional
-	Annotations map[string]string `json:"annotations,omitempty"`
-}
+// DaemonCronJobTemplateMeta is an alias for DaemonJobTemplateMeta for backward compatibility.
+type DaemonCronJobTemplateMeta = DaemonJobTemplateMeta
 
 const (
 	// TypeDaemonCronJobAvailable means that the resource is fully functional.
@@ -81,9 +62,6 @@ const (
 
 // DaemonCronJobStatus defines the observed state of DaemonCronJob.
 type DaemonCronJobStatus struct {
-	// INSERT ADDITIONAL STATUS FIELD - define observed state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
-
 	// For Kubernetes API conventions, see:
 	// https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md#typical-status-properties
 

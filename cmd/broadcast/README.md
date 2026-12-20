@@ -30,7 +30,8 @@ The binary is configured via environment variables injected into the broadcast J
 | File | Responsibility |
 |---|---|
 | `doc.go` | Package-level command documentation. |
-| `main.go` | Flag parsing, logger setup, `internal/broadcast` runner invocation, and termination-log error handling. |
+| `main.go` | Flag parsing, timeout validation, logger setup, `internal/broadcast` runner invocation, and error/termination-log handling. |
+| `main_test.go` | Unit tests for timeout flag validation. |
 
 ## Related Packages & Files
 

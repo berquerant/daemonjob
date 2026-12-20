@@ -36,7 +36,7 @@ kubectl apply -n daemonjob-system --server-side=true -f https://raw.githubuserco
 
 #### [Using Helm](charts/daemonjob)
 
-``` sh
+```sh
 helm install -n daemonjob-system --create-namespace oci://ghcr.io/berquerant/daemonjob/charts/daemonjob/daemonjob
 ```
 

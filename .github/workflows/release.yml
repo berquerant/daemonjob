@@ -200,11 +200,11 @@ jobs:
         run: helm push "$package_file" "$remote"
       - name: Create release
         run: |
-          extra_args=""
+          extra_args=()
           if [ "$prerelease" = "true" ] ; then
-            extra_args="${extra_args} --prerelease"
+            extra_args+=(--prerelease)
           fi
-          gh release create "$ref" --verify-tag --generate-notes $extra_args "$package_file" "$manifest_file"
+          gh release create "$ref" --verify-tag --generate-notes "${extra_args[@]}" "$package_file" "$manifest_file"
         env:
           GH_TOKEN: ${{ github.token }}
           ref: ${{ github.ref_name }}
