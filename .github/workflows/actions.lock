@@ -8,6 +8,7 @@ workflows:
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'berquerant/reusable-workflows@v0.11.1'
+        - 'berquerant/reusable-workflows@v0.12.0'
         - 'docker/bake-action@v7.5.0'
         - 'docker/login-action@v4.8.0'
         - 'jdx/mise-action@v5.6.2'
@@ -15,7 +16,7 @@ workflows:
     '.github/workflows/test-e2e.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
-        - 'berquerant/reusable-workflows@v0.11.1'
+        - 'berquerant/reusable-workflows@v0.12.0'
         - 'jdx/mise-action@v5.6.2'
     '.github/workflows/test-installer.yml':
         - 'actions/cache@v6.1.0'
@@ -39,6 +40,13 @@ dependencies:
     'berquerant/reusable-workflows@v0.11.1':
         ref: 'v0.11.1'
         commit: 'sha1-0024f89b28c90899745c808861d55b0bb9ef8f70'
+        owner_id: 41062858
+        repo_id: 1467715772
+        uses:
+            - 'docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069'
+    'berquerant/reusable-workflows@v0.12.0':
+        ref: 'v0.12.0'
+        commit: 'sha1-af028f175ea2fb2b8c69e5492613f0d8d74cab4c'
         owner_id: 41062858
         repo_id: 1467715772
         uses:
