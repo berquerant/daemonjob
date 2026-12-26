@@ -32,7 +32,7 @@ runs:
         restore-only: true
       if: ${{ inputs.restore-docker-cache == 'true' }}
     - name: Setup buildx
-      uses: berquerant/reusable-workflows/actions/setup-buildx@v0.11.1
+      uses: berquerant/reusable-workflows/actions/setup-buildx@v0.11.2
       if: ${{ inputs.build-images == 'true' }}
     - name: Test manifest
       shell: bash
