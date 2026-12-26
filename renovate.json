@@ -47,16 +47,28 @@
   "packageRules": [
     {
       "automerge": true,
-      "matchUpdateTypes": [
-        "patch"
-      ]
-    },
-    {
-      "automerge": true,
       "matchDepNames": [
         "golangci/golangci-lint",
         "golangci-lint",
         "kubernetes-sigs/logtools",
+        "github.com/google/go-licenses/v2",
+        "yq",
+        "shellcheck"
+      ],
+      "matchUpdateTypes": [
+        "minor"
+      ]
+    },
+    {
+      "description": "Group automerged minor mise tools separately from manual minor updates",
+      "groupName": "mise-automerge(minor)",
+      "addLabels": [
+        "mise"
+      ],
+      "matchManagers": [
+        "mise"
+      ],
+      "matchDepNames": [
         "github.com/google/go-licenses/v2",
         "yq",
         "shellcheck"
@@ -71,17 +83,6 @@
       "matchDepNames": [
         "golangci/golangci-lint",
         "golangci-lint"
-      ]
-    },
-    {
-      "description": "Group Go version across go.mod and mise.toml",
-      "groupName": "go toolchain",
-      "matchManagers": [
-        "gomod",
-        "mise"
-      ],
-      "matchDepNames": [
-        "go"
       ]
     },
     {
@@ -104,25 +105,8 @@
         "kubectl",
         "/^(go:)?sigs\\.k8s\\.io\\/(controller-tools\\/cmd\\/controller-gen|controller-runtime\\/tools\\/setup-envtest)$/"
       ]
-    },
-    {
-      "description": "Group go dependencies",
-      "groupName": "go({{updateType}}) in {{#if packageFileDir}}{{packageFileDir}}{{else}}root{{/if}}",
-      "addLabels": [
-        "go"
-      ],
-      "matchManagers": [
-        "gomod"
-      ],
-      "matchDatasources": [
-        "go"
-      ],
-      "matchDepNames": [
-        "!/(sigs\\.)?k8s\\.io.+/"
-      ]
     }
   ],
-  "platformAutomerge": true,
   "postUpdateOptions": [
     "gomodTidy"
   ]
