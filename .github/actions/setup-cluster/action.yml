@@ -8,7 +8,7 @@ runs:
   using: "composite"
   steps:
     - name: Set up mise
-      uses: jdx/mise-action@v5.6.2
+      uses: jdx/mise-action@v5.7.0
       with:
         cache: ${{ inputs.cache-mise }}
     - name: Create cluster
