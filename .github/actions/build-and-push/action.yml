@@ -13,6 +13,7 @@ runs:
       id: build-and-push
       with:
         push: true
+        # Deliberately disable BuildKit cache for clean, reproducible release artifacts.
         no-cache: true
         sbom: true
         provenance: true

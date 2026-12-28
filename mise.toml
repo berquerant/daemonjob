@@ -68,7 +68,7 @@ run = "go fix ./..."
 
 [tasks.golangci-lint-build]
 description = "Build custom golangci-lint binary with module plugins"
-sources = [".custom-gcl.yml", "mise.toml"]
+sources = [".custom-gcl.yml"]
 outputs = ["bin/golangci-lint"]
 run = """
 mkdir -p bin
@@ -90,6 +90,7 @@ description = "Run custom golangci-lint and apply fixes"
 depends = ["golangci-lint-config"]
 run = "./bin/golangci-lint run --fix"
 
+# CI skips the NOTICE diff check because sync-notice.yml updates NOTICE asynchronously on bot PRs.
 [tasks.check-licenses-diff]
 description = "Fail if NOTICE has uncommitted changes (skipped in CI)"
 depends = ["notice"]
@@ -118,7 +119,7 @@ depends = ["vet", "go-fix", "golangci-lint", "check-licenses", "shellcheck"]
 
 [tasks.test]
 description = "Run unit tests with envtest"
-depends = ["manifests", "generate", "fmt"]
+depends = ["manifests", "generate"]
 run = """
 set -euo pipefail
 mkdir -p bin tmp
@@ -134,16 +135,16 @@ run = "go test ./internal/daemonjobctl/... -update"
 
 [tasks.setup-test-e2e]
 description = "Set up k0s cluster and load images for E2E tests"
-depends = ["recreate-cluster", "manifests", "generate", "fmt", "vet", "docker-build"]
+depends = ["create-cluster", "manifests", "generate", "vet", "docker-build"]
 run = "mise run load"
 
 [tasks.test-e2e-internal]
 description = "Run E2E test suite against the active cluster and clean up"
 run = """
 set -euo pipefail
+trap 'mise run cleanup-test-e2e' EXIT
 kubectl get namespace daemonjob-system || kubectl create namespace daemonjob-system
 go test -tags=e2e ./test/e2e/ -v -ginkgo.v
-mise run cleanup-test-e2e
 """
 
 [tasks.cleanup-test-e2e]
@@ -172,7 +173,7 @@ mise run chart
 description = "Run E2E tests installing via manifests/install.yaml"
 run = """
 set -euo pipefail
-mise run setup-test-installer
+mise run setup-test-e2e
 mise run deploy-manifest
 mise run test-e2e-internal
 """
@@ -190,10 +191,10 @@ mise run test-e2e-internal
 
 [tasks.build]
 description = "Build manager, broadcast, and daemonjobctl binaries"
-depends = ["manifests", "generate", "docs", "fmt", "vet"]
+depends = ["manifests", "generate", "vet"]
 run = """
 set -euo pipefail
-version="${VERSION:-$([ "${DEV:-}" = "true" ] && echo 0.0.0 || ./hack/version.sh)}"
+version="$(./hack/version.sh resolve)"
 go build -o bin/manager cmd/controller/main.go
 go build -o bin/broadcast cmd/broadcast/main.go
 go build -ldflags="-X 'github.com/berquerant/daemonjob/internal/daemonjobctl.Version=${version}'" -o bin/daemonjobctl cmd/daemonjobctl/main.go
@@ -209,7 +210,7 @@ description = "Build manager and broadcast container images"
 run = """
 set -euo pipefail
 mkdir -p "$CACHE_DIR"
-version="${VERSION:-$([ "${DEV:-}" = "true" ] && echo 0.0.0 || ./hack/version.sh)}"
+version="$(./hack/version.sh resolve)"
 IMAGE_TAG="$version" ./hack/build-image.sh
 """
 
@@ -217,7 +218,7 @@ IMAGE_TAG="$version" ./hack/build-image.sh
 description = "Push manager container image"
 run = """
 set -euo pipefail
-version="${VERSION:-$([ "${DEV:-}" = "true" ] && echo 0.0.0 || ./hack/version.sh)}"
+version="$(./hack/version.sh resolve)"
 image="${IMAGE:-${IMAGE_REGISTRY}/manager:${version}}"
 "${CONTAINER_TOOL:-docker}" push "$image"
 """
@@ -261,10 +262,10 @@ fi
 """
 
 [tasks.deploy-kustomize-manager]
-description = "Update kustomize manager image and broadcast ConfigMap"
+description = "Update kustomize manager image and broadcast ConfigMap in config/manager"
 run = """
 set -euo pipefail
-version="${VERSION:-$([ "${DEV:-}" = "true" ] && echo 0.0.0 || ./hack/version.sh)}"
+version="$(./hack/version.sh resolve)"
 image="${IMAGE:-${IMAGE_REGISTRY}/manager:${version}}"
 broadcast_repo="${BROADCAST_IMAGE_REPOSITORY:-${IMAGE_REGISTRY}/broadcast}"
 cd config/manager
@@ -275,12 +276,24 @@ kustomize edit set configmap controller-manager \
 """
 
 [tasks.deploy]
-description = "Deploy controller to the configured Kubernetes cluster"
+description = "Deploy controller to the configured Kubernetes cluster (without modifying tracked manifests)"
 depends = ["manifests"]
 run = """
 set -euo pipefail
-mise run deploy-kustomize-manager
-kustomize build config/default | kubectl apply -f - --server-side=true
+tmp_dir="$(mktemp -d)"
+trap 'rm -rf "$tmp_dir"' EXIT
+cp -r config "$tmp_dir/config"
+version="$(./hack/version.sh resolve)"
+image="${IMAGE:-${IMAGE_REGISTRY}/manager:${version}}"
+broadcast_repo="${BROADCAST_IMAGE_REPOSITORY:-${IMAGE_REGISTRY}/broadcast}"
+(
+  cd "$tmp_dir/config/manager"
+  kustomize edit set image "controller=${image}"
+  kustomize edit set configmap controller-manager \
+    "--from-literal=BROADCAST_IMAGE_REPOSITORY=${broadcast_repo}" \
+    "--from-literal=BROADCAST_IMAGE_TAG=${version}"
+)
+kustomize build "$tmp_dir/config/default" | kubectl apply -f - --server-side=true
 """
 
 [tasks.deploy-manifest]
@@ -343,7 +356,7 @@ set -euo pipefail
 if [ "${SKIP_LOAD_IMAGE:-}" = "true" ]; then
   echo "Skip load because SKIP_LOAD_IMAGE is true."
 else
-  version="${VERSION:-$([ "${DEV:-}" = "true" ] && echo 0.0.0 || ./hack/version.sh)}"
+  version="$(./hack/version.sh resolve)"
   image="${IMAGE:-${IMAGE_REGISTRY}/manager:${version}}"
   broadcast_image="${BROADCAST_IMAGE:-${IMAGE_REGISTRY}/broadcast:${version}}"
   ./hack/cluster.sh load "$image"

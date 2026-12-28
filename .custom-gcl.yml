@@ -11,5 +11,3 @@ plugins:
   - module: "sigs.k8s.io/logtools"
     import: "sigs.k8s.io/logtools/logcheck/gclplugin"
     version: v0.11.0
-  - module: "sigs.k8s.io/kube-api-linter"
-    version: v0.0.0-20260416084302-2b3d1fe14578

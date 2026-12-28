@@ -13,7 +13,7 @@ run_shellcheck() {
   shellcheck \
     --shell=bash \
     --severity=warning \
-    --exclude=SC2155,SC2090,SC2046,SC2089,SC2120 \
+    --exclude=SC2155,SC2046,SC2120 \
     "$@"
 }
 

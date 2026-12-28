@@ -12,7 +12,6 @@ readonly manifest="${manifest_dir}/install.yaml"
 readonly chart_name="daemonjob"
 readonly chart_dir="charts"
 readonly chart="${chart_dir}/${chart_name}"
-readonly chart_yaml="${chart}/Chart.yaml"
 
 readonly d="$(cd "$(dirname "$0")" || exit 1 ; pwd)"
 readonly topd="${d}/.."
@@ -50,21 +49,27 @@ EOS
 }
 
 generate_values_schema() {
-  pushd "$chart" > /dev/null
+  local -r __chart="${1:-$chart}"
+  pushd "$__chart" > /dev/null
   helm-schema
   popd > /dev/null
 }
 
 __tmp=""
+__tmp_dir=""
 cleanup_tmp() {
   if [[ -n "$__tmp" ]] ; then
     rm -f "$__tmp"
+  fi
+  if [[ -n "$__tmp_dir" ]] ; then
+    rm -rf "$__tmp_dir"
   fi
 }
 trap cleanup_tmp EXIT
 
 set_values_broadcast_role_empty() {
-  pushd "$chart" > /dev/null
+  local -r __chart="${1:-$chart}"
+  pushd "$__chart" > /dev/null
   __tmp="$(mktemp)"
   yq '.controllerManager.broadcastRole = "" | .controllerManager.broadcastNodeRole = ""' values.yaml > "$__tmp"
   cat "$__tmp" > values.yaml
@@ -74,7 +79,8 @@ set_values_broadcast_role_empty() {
 }
 
 fix_controller_manager_broadcast_role() {
-  pushd "$chart" > /dev/null
+  local -r __chart="${1:-$chart}"
+  pushd "$__chart" > /dev/null
   __tmp="$(mktemp)"
   sed -E \
     -e 's/BROADCAST_ROLE: .+/BROADCAST_ROLE: {{ default (printf "%s-broadcast-role" (include "daemonjob.fullname" . )) .Values.controllerManager.broadcastRole | quote }}/' \
@@ -87,7 +93,8 @@ fix_controller_manager_broadcast_role() {
 }
 
 fix_serviceaccount_name() {
-  pushd "$chart" > /dev/null
+  local -r __chart="${1:-$chart}"
+  pushd "$__chart" > /dev/null
   __tmp="$(mktemp)"
   yq '.serviceAccount.name = "daemonjob-controller-manager"' values.yaml > "$__tmp"
   cat "$__tmp" > values.yaml
@@ -98,14 +105,21 @@ fix_serviceaccount_name() {
 
 build_chart() {
   local -r __version="$1"
+  local -r __staging_dir="$(mktemp -d)"
+  __tmp_dir="$__staging_dir"
+  local -r __staging_chart="${__staging_dir}/${chart_name}"
+  helmify "$__staging_chart" < "$manifest"
+  generate_chart_yaml "$__version" > "${__staging_chart}/Chart.yaml"
+  set_values_broadcast_role_empty "$__staging_chart"
+  fix_controller_manager_broadcast_role "$__staging_chart"
+  fix_serviceaccount_name "$__staging_chart"
+  generate_values_schema "$__staging_chart"
+  helm lint --strict "$__staging_chart"
   rm -rf "$chart_dir"
-  helmify "$chart" < "$manifest"
-  generate_chart_yaml "$__version" > "$chart_yaml"
-  set_values_broadcast_role_empty
-  fix_controller_manager_broadcast_role
-  fix_serviceaccount_name
-  generate_values_schema
-  helm lint --strict "$chart"
+  mkdir -p "$chart_dir"
+  mv "$__staging_chart" "$chart"
+  rm -rf "$__tmp_dir"
+  __tmp_dir=""
 }
 
 readonly cmd="$1"
