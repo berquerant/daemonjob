@@ -13,6 +13,7 @@ workflows:
         - 'docker/login-action@v4.8.0'
         - 'jdx/mise-action@v5.7.0'
         - 'sigstore/cosign-installer@v4.1.4'
+    '.github/workflows/sync-notice.yml': []
     '.github/workflows/test-e2e.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
