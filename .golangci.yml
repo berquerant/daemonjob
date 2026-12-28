@@ -23,19 +23,12 @@ linters:
     - unparam
     - unused
     - logcheck
-    # - kubeapilinter
     - goheader
   settings:
     custom:
       logcheck:
         type: "module"
         description: Checks Go logging calls for Kubernetes logging conventions.
-      kubeapilinter:
-        type: module
-        description: Kube API Linter lints Kube like APIs based on API conventions and best practices.
-        settings:
-          linters: {}
-          lintersConfig: {}
     revive:
       rules:
         - name: comment-spacings
@@ -64,9 +57,6 @@ linters:
   exclusions:
     generated: lax
     rules:
-      - linters:
-          - kubeapilinter
-        path-except: api/*
       - linters:
           - lll
           - staticcheck

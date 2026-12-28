@@ -10,6 +10,13 @@ on:
         required: true
         type: string
 
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.version }}
+  cancel-in-progress: false
+
+# Note: PRs created with GITHUB_TOKEN do not automatically trigger pull_request CI workflows.
+# Close and reopen the PR (or use a GitHub App token) to run CI checks on the generated PR.
+
 jobs:
   create-pr:
     name: Create PR

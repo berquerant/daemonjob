@@ -14,7 +14,7 @@ runs:
       uses: actions/cache@v6.1.0
       with:
         path: ${{ inputs.path }}
-        key: ${{ runner.os }}-docker-${{ hashFiles('Dockerfile', 'broadcast/Dockerfile') }}
+        key: ${{ runner.os }}-docker-${{ hashFiles('Dockerfile', 'broadcast/Dockerfile', 'go.mod', 'go.sum') }}
         restore-keys: |
           ${{ runner.os }}-docker-
       if: ${{ inputs.restore-only != 'true' }}
@@ -23,7 +23,7 @@ runs:
       uses: actions/cache/restore@v6.1.0
       with:
         path: ${{ inputs.path }}
-        key: ${{ runner.os }}-docker-${{ hashFiles('Dockerfile', 'broadcast/Dockerfile') }}
+        key: ${{ runner.os }}-docker-${{ hashFiles('Dockerfile', 'broadcast/Dockerfile', 'go.mod', 'go.sum') }}
         restore-keys: |
           ${{ runner.os }}-docker-
       if: ${{ inputs.restore-only == 'true' }}

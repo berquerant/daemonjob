@@ -110,7 +110,6 @@ start_controller() {
   retry kubectl get node
   log "Controller is started!"
   retry get_kubeconfig
-  get_kubeconfig
 }
 
 stop_controller() {
@@ -132,7 +131,15 @@ get_kubeconfig() {
   local __tmp
   __tmp="$(mktemp)"
   docker exec "$controller_name" k0s kubeconfig admin > "$__tmp"
-  sed -e "$(awk '/server:/ {print NR; exit}' ${__tmp})s|https://.*:6443|https://localhost:6443|" "$__tmp" > "$KUBECONFIG"
+  local __line
+  __line="$(awk '/server:/ {print NR; exit}' "$__tmp")"
+  if [[ -z "$__line" ]] ; then
+    rm -f "$__tmp"
+    log "Failed to find server field in kubeconfig"
+    return 1
+  fi
+  sed -e "${__line}s|https://.*:6443|https://localhost:6443|" "$__tmp" > "$KUBECONFIG"
+  rm -f "$__tmp"
 }
 
 load_image() {
@@ -156,14 +163,26 @@ get_token() {
 add_worker() {
   local -r __number="$1"
   if [[ -z "$__number" ]] ; then
-    log "Cannot add worker: no worker number!"
+    log "Cannot remove worker: no worker number!"
     return 1
   fi
-  log "Add worker ${__name} ..."
   local -r __name="${worker_name_prefix}${__number}"
-  local __token
-  retry get_token
-  __token="$(get_token)"
+  log "Add worker ${__name} ..."
+  local __token=""
+  for c in $(seq 40) ; do
+    if (( c > 1 )) ; then
+      sleep 3
+    fi
+    if __token="$(get_token 2>/dev/null)" && [[ -n "$__token" ]] ; then
+      break
+    fi
+    __token=""
+    log "Retry[${c}] get_token"
+  done
+  if [[ -z "$__token" ]] ; then
+    log "Failed to acquire join token for worker ${__name}"
+    return 1
+  fi
   start --name "${__name}" --hostname "${__name}" \
          -v /var/lib/k0s \
          -v /var/log/pods \
@@ -181,7 +200,7 @@ add_worker() {
 remove_worker() {
   local -r __number="$1"
   if [[ -z "$__number" ]] ; then
-    log "Cannot add worker: no worker number!"
+    log "Cannot remove worker: no worker number!"
     return 1
   fi
   local -r __name="${worker_name_prefix}${__number}"

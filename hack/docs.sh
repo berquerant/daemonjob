@@ -36,6 +36,7 @@ EOS
 
 mkdir -p "$output_path"
 config="$(mktemp)"
+trap 'rm -f "$config"' EXIT
 generate_config > "$config"
 
 docs --source-path="$source_path" \
