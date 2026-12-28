@@ -12,7 +12,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  verify-tag:
+    name: Verify Release Tag
+    permissions:
+      contents: read
+    uses: berquerant/reusable-workflows/.github/workflows/verify-release-tag.yml@f338497081de0e43ac3a494946df7668c12d0960 # v0.15.0
+
   init:
+    needs:
+      - verify-tag
     outputs:
       prerelease: ${{ steps.check.outputs.prerelease }}
       version: ${{ steps.version.outputs.version }}
