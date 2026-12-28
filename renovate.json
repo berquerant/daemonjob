@@ -51,7 +51,6 @@
         "golangci/golangci-lint",
         "golangci-lint",
         "kubernetes-sigs/logtools",
-        "github.com/google/go-licenses/v2",
         "yq",
         "shellcheck"
       ],
@@ -69,7 +68,6 @@
         "mise"
       ],
       "matchDepNames": [
-        "github.com/google/go-licenses/v2",
         "yq",
         "shellcheck"
       ],
