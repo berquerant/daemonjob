@@ -8,11 +8,11 @@ This package is the single source of truth for **daemonjob**'s three Custom Reso
 
 ## Custom Resources
 
-| Kind | Execution Model | Status Tracking |
-|---|---|---|
-| `DaemonJob` | Runs a one-shot batch workload across targeted nodes by launching a single broadcast `Job` that creates per-node worker `Job`s. | `Conditions` (`Complete`, `Progressing`, `Degraded`, `Unknown`) and `State` summary field. |
-| `DaemonCronJob` | Runs a scheduled cluster-wide batch workload by creating a broadcast `CronJob` that periodically triggers per-node worker `Job`s. | `Conditions` (`Available`, `Degraded`, `Unknown`). |
-| `DaemonCronJobSet` | Deploys one dedicated `CronJob` per targeted node directly, without an intermediary broadcast `Job`. | `Conditions` (`Available`, `Degraded`, `Unknown`), `numberDesired`, and `numberAvailable`. |
+| Kind | Short Name | Execution Model | Status Tracking |
+|---|---|---|---|
+| `DaemonJob` | `dj` | Runs a one-shot batch workload across targeted nodes by launching a single broadcast `Job` that creates per-node worker `Job`s. | `Conditions` (`Complete`, `Progressing`, `Degraded`, `Unknown`) and `State` summary field. |
+| `DaemonCronJob` | `dcj` | Runs a scheduled cluster-wide batch workload by creating a broadcast `CronJob` that periodically triggers per-node worker `Job`s. | `Conditions` (`Available`, `Degraded`, `Unknown`). |
+| `DaemonCronJobSet` | `dcjs` | Deploys one dedicated `CronJob` per targeted node directly, without an intermediary broadcast `Job`. | `Conditions` (`Available`, `Degraded`, `Unknown`), `numberDesired`, and `numberAvailable`. |
 
 ## Key Concepts
 

@@ -12,6 +12,8 @@ spec:
     kind: DaemonCronJob
     listKind: DaemonCronJobList
     plural: daemoncronjobs
+    shortNames:
+    - dcj
     singular: daemoncronjob
   scope: Namespaced
   versions:

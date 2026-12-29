@@ -11,6 +11,8 @@ spec:
     kind: DaemonCronJobSet
     listKind: DaemonCronJobSetList
     plural: daemoncronjobsets
+    shortNames:
+    - dcjs
     singular: daemoncronjobset
   scope: Namespaced
   versions:

@@ -81,6 +81,7 @@ type DaemonCronJobStatus struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
+// +kubebuilder:resource:shortName=dcj
 // +kubebuilder:printcolumn:name="Schedule",type="string",JSONPath=".spec.cronJobTemplate.spec.schedule"
 // +kubebuilder:printcolumn:name="Timezone",type="string",JSONPath=".spec.cronJobTemplate.spec.timeZone"
 // +kubebuilder:printcolumn:name="Suspend",type="boolean",JSONPath=".spec.cronJobTemplate.spec.suspend"

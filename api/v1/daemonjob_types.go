@@ -180,6 +180,7 @@ type DaemonJobStatus struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
+// +kubebuilder:resource:shortName=dj
 // +kubebuilder:printcolumn:name="Status",type="string",JSONPath=".status.state"
 // +kubebuilder:printcolumn:name="Suspend",type="string",JSONPath=".spec.jobTemplate.spec.suspend"
 // +kubebuilder:printcolumn:name="Containers",type="string",JSONPath=".spec.jobTemplate.spec.template.spec.containers[*].name"
