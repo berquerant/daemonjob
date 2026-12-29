@@ -11,6 +11,8 @@ spec:
     kind: DaemonJob
     listKind: DaemonJobList
     plural: daemonjobs
+    shortNames:
+    - dj
     singular: daemonjob
   scope: Namespaced
   versions:

@@ -36,6 +36,9 @@ func daemonCronJobSamplesBeforeAddNode() utils.Testcase {
 				By("Create the resource")
 				utils.EventuallyFound(namespace, resourceName, "daemoncronjob").To(Succeed())
 
+				By("Resolve the resource by short name")
+				utils.EventuallyFound(namespace, resourceName, "dcj").To(Succeed())
+
 				By("Create the broadcast CronJob")
 				broadcastCronJobName := resourceName + "-" + controller.DaemonCronJobResourceSuffix
 				utils.EventuallyFound(namespace, broadcastCronJobName, "cronjob").To(Succeed())

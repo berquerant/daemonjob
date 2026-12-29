@@ -34,6 +34,9 @@ func daemonJobSamplesBeforeAddNode() utils.Testcase {
 				By("Create the resource")
 				utils.EventuallyFound(namespace, resourceName, "daemonjob").To(Succeed())
 
+				By("Resolve the resource by short name")
+				utils.EventuallyFound(namespace, resourceName, "dj").To(Succeed())
+
 				By("Create the broadcast Job")
 				broadcastJobName := resourceName + "-" + controller.DaemonJobResourceSuffix
 				utils.EventuallyFound(namespace, broadcastJobName, "job").To(Succeed())

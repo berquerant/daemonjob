@@ -6,15 +6,15 @@ Provides Job CRDs for managing cluster-wide node-local workloads.
 
 The daemonjob repository provides advanced workload management capabilities that combine the node-targeting behavior of a DaemonSet with the run-to-completion semantics of a Job.
 
-### [DaemonJob](api/v1/daemonjob_types.go)
+### [DaemonJob](api/v1/daemonjob_types.go) (`dj`)
 
 Executes a task once on every node by dispatching a single broadcast Job that manages per-node worker Jobs.
 
-### [DaemonCronJob](api/v1/daemoncronjob_types.go)
+### [DaemonCronJob](api/v1/daemoncronjob_types.go) (`dcj`)
 
 Extends the DaemonJob with scheduling, periodically triggering cluster-wide executions via a dedicated CronJob controller.
 
-### [DaemonCronJobSet](api/v1/daemoncronjobset_types.go)
+### [DaemonCronJobSet](api/v1/daemoncronjobset_types.go) (`dcjs`)
 
 A high-granularity scheduler that deploys individual CronJobs to each node, allowing for node-specific periodic tasks while maintaining standard DaemonSet-like tolerations.
 
