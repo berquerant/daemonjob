@@ -12,6 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Command daemonjobctl is a CLI helper for scaffolding daemonjob Custom Resource
-// manifests and simulating the Kubernetes resources they generate.
+// Command daemonjobctl is a CLI helper for scaffolding, simulating, inspecting,
+// streaming logs from, waiting on, and manually triggering daemonjob Custom Resources.
 package main

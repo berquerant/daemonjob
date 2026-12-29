@@ -28,6 +28,11 @@ By reusing the exact resource builders from `internal/controller` and `internal/
 | `version.go`, `version_test.go` | Build-time `Version` variable, `VersionInfo`, and formatting. |
 | `testdata/` | Golden `.golden.yaml` fixtures verifying deterministic CLI output. |
 
+## Related Packages
+
+- `internal/daemonjobctl/cli`: Cobra command tree, flags, and authoritative help text.
+- `internal/daemonjobctl/kube`: Cluster-connected Kubernetes domain logic (`get`, `describe`, `logs`, `wait`, `trigger`).
+
 ## Golden Tests
 
 When intentionally changing skeleton defaults or generated YAML formatting, refresh the golden fixtures from the repository root:

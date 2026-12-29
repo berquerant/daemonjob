@@ -254,43 +254,21 @@ func (r *Runner) BuildWorkerJob(nodeName string, daemonJobSpec *daemonjobv1.Daem
 	podSpec.Affinity = controller.ApplyNodePinAffinity(podSpec.Affinity, nodeName)
 
 	// Node Tolerations (Default + Base Job Tolerations)
-	defaultTolerations := make([]corev1.Toleration, 0, 6+len(podSpec.Tolerations))
-	defaultTolerations = append(defaultTolerations,
-		corev1.Toleration{
-			Key:      "node.kubernetes.io/not-ready",
-			Operator: corev1.TolerationOpExists,
-			Effect:   corev1.TaintEffectNoExecute,
-		},
-		corev1.Toleration{
-			Key:      "node.kubernetes.io/unreachable",
-			Operator: corev1.TolerationOpExists,
-			Effect:   corev1.TaintEffectNoExecute,
-		},
-		corev1.Toleration{
-			Key:      "node.kubernetes.io/disk-pressure",
-			Operator: corev1.TolerationOpExists,
-			Effect:   corev1.TaintEffectNoSchedule,
-		},
-		corev1.Toleration{
-			Key:      "node.kubernetes.io/memory-pressure",
-			Operator: corev1.TolerationOpExists,
-			Effect:   corev1.TaintEffectNoSchedule,
-		},
-		corev1.Toleration{
-			Key:      "node.kubernetes.io/pid-pressure",
-			Operator: corev1.TolerationOpExists,
-			Effect:   corev1.TaintEffectNoSchedule,
-		},
-		corev1.Toleration{
-			Key:      "node.kubernetes.io/unschedulable",
-			Operator: corev1.TolerationOpExists,
-			Effect:   corev1.TaintEffectNoSchedule,
-		},
-	)
-
-	podSpec.Tolerations = append(defaultTolerations, podSpec.Tolerations...)
+	podSpec.Tolerations = append(defaultWorkerTolerations(len(podSpec.Tolerations)), podSpec.Tolerations...)
 
 	return workerJob
+}
+
+func defaultWorkerTolerations(extraCap int) []corev1.Toleration {
+	out := make([]corev1.Toleration, 0, 6+extraCap)
+	return append(out,
+		corev1.Toleration{Key: "node.kubernetes.io/not-ready", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoExecute},
+		corev1.Toleration{Key: "node.kubernetes.io/unreachable", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoExecute},
+		corev1.Toleration{Key: "node.kubernetes.io/disk-pressure", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoSchedule},
+		corev1.Toleration{Key: "node.kubernetes.io/memory-pressure", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoSchedule},
+		corev1.Toleration{Key: "node.kubernetes.io/pid-pressure", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoSchedule},
+		corev1.Toleration{Key: "node.kubernetes.io/unschedulable", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoSchedule},
+	)
 }
 
 const maxTerminationLogBytes = 4095

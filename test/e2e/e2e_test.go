@@ -31,296 +31,191 @@ import (
 
 var kustomizeRoot = filepath.Join(utils.Must(os.Getwd()), "kustomize")
 
-// namespace where the project is deployed in
-const namespace = "daemonjob-system"
+const (
+	namespace              = "daemonjob-system"
+	serviceAccountName     = "daemonjob-controller-manager"
+	metricsServiceName     = "daemonjob-controller-manager-metrics-service"
+	metricsRoleBindingName = "daemonjob-metrics-binding"
+	curlMetricsImage       = "curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
+)
 
-// serviceAccountName created for the project
-const serviceAccountName = "daemonjob-controller-manager"
+var _ = Describe("Manager", Ordered, describeManagerSuite)
 
-// metricsServiceName is the name of the metrics service of the project
-const metricsServiceName = "daemonjob-controller-manager-metrics-service"
-
-// metricsRoleBindingName is the name of the RBAC that will be created to allow get the metrics data
-const metricsRoleBindingName = "daemonjob-metrics-binding"
-
-// curlMetricsImage is the digest-pinned curl image used to probe the metrics endpoint.
-const curlMetricsImage = "curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
-
-var _ = Describe("Manager", Ordered, func() {
+func describeManagerSuite() {
 	var controllerPodName string
 
 	SetDefaultEventuallyTimeout(2 * time.Minute)
 	SetDefaultEventuallyPollingInterval(3 * time.Second)
 
-	// Before running the tests, set up the environment by creating the namespace,
-	// enforce the restricted security policy to the namespace, installing CRDs,
-	// and deploying the controller.
 	BeforeAll(func() {
 		By("labeling the namespace to enforce the restricted security policy")
-		cmd := utils.KubectlCmd("label", "--overwrite", "ns", namespace,
-			"pod-security.kubernetes.io/enforce=restricted")
+		cmd := utils.KubectlCmd("label", "--overwrite", "ns", namespace, "pod-security.kubernetes.io/enforce=restricted")
 		_, err := utils.Run(cmd)
 		Expect(err).NotTo(HaveOccurred(), "Failed to label namespace with restricted policy")
 	})
 
-	// After all tests have been executed, clean up by undeploying the controller, uninstalling CRDs,
-	// and deleting the namespace.
 	AfterAll(func() {
 		By("cleaning up the curl pod for metrics")
-		cmd := utils.KubectlCmd("delete", "pod", "curl-metrics", "-n", namespace)
-		_, _ = utils.Run(cmd)
-
+		_, _ = utils.Run(utils.KubectlCmd("delete", "pod", "curl-metrics", "-n", namespace))
 		By("removing manager namespace")
-		cmd = utils.KubectlCmd("delete", "ns", namespace)
-		_, _ = utils.Run(cmd)
+		_, _ = utils.Run(utils.KubectlCmd("delete", "ns", namespace))
 	})
 
-	// After each test, check for failures and collect logs, events,
-	// and pod descriptions for debugging.
 	AfterEach(func() {
-		specReport := CurrentSpecReport()
-		if specReport.Failed() {
-			By("Fetching controller manager pod logs")
-			cmd := utils.KubectlCmd("logs", controllerPodName, "-n", namespace)
-			controllerLogs, err := utils.Run(cmd)
-			if err == nil {
-				_, _ = fmt.Fprintf(GinkgoWriter, "Controller logs:\n %s", controllerLogs)
-			} else {
-				_, _ = fmt.Fprintf(GinkgoWriter, "Failed to get Controller logs: %s", err)
-			}
-
-			By("Fetching Kubernetes events")
-			cmd = utils.KubectlCmd("get", "events", "-n", namespace, "--sort-by=.lastTimestamp")
-			eventsOutput, err := utils.Run(cmd)
-			if err == nil {
-				_, _ = fmt.Fprintf(GinkgoWriter, "Kubernetes events:\n%s", eventsOutput)
-			} else {
-				_, _ = fmt.Fprintf(GinkgoWriter, "Failed to get Kubernetes events: %s", err)
-			}
-
-			By("Fetching curl-metrics logs")
-			cmd = utils.KubectlCmd("logs", "curl-metrics", "-n", namespace)
-			metricsOutput, err := utils.Run(cmd)
-			if err == nil {
-				_, _ = fmt.Fprintf(GinkgoWriter, "Metrics logs:\n %s", metricsOutput)
-			} else {
-				_, _ = fmt.Fprintf(GinkgoWriter, "Failed to get curl-metrics logs: %s", err)
-			}
-
-			By("Fetching controller manager pod description")
-			cmd = utils.KubectlCmd("describe", "pod", controllerPodName, "-n", namespace)
-			podDescription, err := utils.Run(cmd)
-			if err == nil {
-				fmt.Println("Pod description:\n", podDescription)
-			} else {
-				fmt.Println("Failed to describe controller pod")
-			}
-		}
+		dumpDebugInfoOnFailure(controllerPodName)
 	})
 
 	Context("Manager", func() {
 		It("should run successfully", func() {
-			By("validating that the controller-manager pod is running as expected")
-			verifyControllerUp := func(g Gomega) {
-				By("getting the name of the controller-manager pod")
-				cmd := utils.KubectlCmd("get",
-					"pods", "-l", "control-plane=controller-manager",
-					"-o", "go-template={{ range .items }}"+
-						"{{ if not .metadata.deletionTimestamp }}"+
-						"{{ .metadata.name }}"+
-						"{{ \"\\n\" }}{{ end }}{{ end }}",
-					"-n", namespace,
-				)
-
-				podOutput, err := utils.Run(cmd)
-				g.Expect(err).NotTo(HaveOccurred(), "Failed to retrieve controller-manager pod information")
-				podNames := utils.GetNonEmptyLines(podOutput)
-				g.Expect(podNames).To(HaveLen(1), "expected 1 controller pod running")
-				controllerPodName = podNames[0]
-				g.Expect(controllerPodName).To(ContainSubstring("controller-manager"))
-
-				By("validating the pod's status")
-				cmd = utils.KubectlCmd("get",
-					"pods", controllerPodName, "-o", "jsonpath={.status.phase}",
-					"-n", namespace,
-				)
-				output, err := utils.Run(cmd)
-				g.Expect(err).NotTo(HaveOccurred())
-				g.Expect(output).To(Equal("Running"), "Incorrect controller-manager pod status")
-			}
-			Eventually(verifyControllerUp).Should(Succeed())
+			controllerPodName = waitForControllerPodRunning()
 		})
-
 		It("should ensure the metrics endpoint is serving metrics", func() {
-			By("creating a ClusterRoleBinding for the service account to allow access to metrics")
-			cmd := utils.KubectlCmd("create", "clusterrolebinding", metricsRoleBindingName,
-				"--clusterrole=daemonjob-metrics-reader",
-				fmt.Sprintf("--serviceaccount=%s:%s", namespace, serviceAccountName),
-			)
-			_, err := utils.Run(cmd)
-			Expect(err).NotTo(HaveOccurred(), "Failed to create ClusterRoleBinding")
-
-			By("validating that the metrics service is available")
-			cmd = utils.KubectlCmd("get", "service", metricsServiceName, "-n", namespace)
-			_, err = utils.Run(cmd)
-			Expect(err).NotTo(HaveOccurred(), "Metrics service should exist")
-
-			By("getting the service account token")
-			token, err := serviceAccountToken()
-			Expect(err).NotTo(HaveOccurred())
-			Expect(token).NotTo(BeEmpty())
-
-			By("ensuring the controller pod is ready")
-			verifyControllerPodReady := func(g Gomega) {
-				cmd := utils.KubectlCmd("get", "pod", controllerPodName, "-n", namespace,
-					"-o", "jsonpath={.status.conditions[?(@.type=='Ready')].status}")
-				output, err := utils.Run(cmd)
-				g.Expect(err).NotTo(HaveOccurred())
-				g.Expect(output).To(Equal("True"), "Controller pod not ready")
-			}
-			Eventually(verifyControllerPodReady, 3*time.Minute, time.Second).Should(Succeed())
-
-			By("verifying that the controller manager is serving the metrics server")
-			verifyMetricsServerStarted := func(g Gomega) {
-				cmd := utils.KubectlCmd("logs", controllerPodName, "-n", namespace)
-				output, err := utils.Run(cmd)
-				g.Expect(err).NotTo(HaveOccurred())
-				g.Expect(output).To(ContainSubstring("Serving metrics server"),
-					"Metrics server not yet started")
-			}
-			Eventually(verifyMetricsServerStarted, 3*time.Minute, time.Second).Should(Succeed())
-
-			// +kubebuilder:scaffold:e2e-metrics-webhooks-readiness
-
-			By("creating the curl-metrics pod to access the metrics endpoint")
-			cmd = utils.KubectlCmd("run", "curl-metrics", "--restart=Never",
-				"--namespace", namespace,
-				"--image="+curlMetricsImage,
-				"--overrides",
-				fmt.Sprintf(`{
-					"spec": {
-						"containers": [{
-							"name": "curl",
-							"image": "%s",
-							"command": ["/bin/sh", "-c"],
-							"args": [
-								"for i in $(seq 1 30); do curl -v -k -H 'Authorization: Bearer %s' https://%s.%s.svc.cluster.local:8443/metrics && exit 0 || sleep 2; done; exit 1"
-							],
-							"securityContext": {
-								"readOnlyRootFilesystem": true,
-								"allowPrivilegeEscalation": false,
-								"capabilities": {
-									"drop": ["ALL"]
-								},
-								"runAsNonRoot": true,
-								"runAsUser": 1000,
-								"seccompProfile": {
-									"type": "RuntimeDefault"
-								}
-							}
-						}],
-						"serviceAccountName": "%s"
-					}
-				}`, curlMetricsImage, token, metricsServiceName, namespace, serviceAccountName))
-			_, err = utils.Run(cmd)
-			Expect(err).NotTo(HaveOccurred(), "Failed to create curl-metrics pod")
-
-			By("waiting for the curl-metrics pod to complete.")
-			verifyCurlUp := func(g Gomega) {
-				cmd := utils.KubectlCmd("get", "pods", "curl-metrics",
-					"-o", "jsonpath={.status.phase}",
-					"-n", namespace)
-				output, err := utils.Run(cmd)
-				g.Expect(err).NotTo(HaveOccurred())
-				g.Expect(output).To(Equal("Succeeded"), "curl pod in wrong status")
-			}
-			Eventually(verifyCurlUp, 5*time.Minute).Should(Succeed())
-
-			By("getting the metrics by checking curl-metrics logs")
-			verifyMetricsAvailable := func(g Gomega) {
-				metricsOutput, err := getMetricsOutput()
-				g.Expect(err).NotTo(HaveOccurred(), "Failed to retrieve logs from curl pod")
-				g.Expect(metricsOutput).NotTo(BeEmpty())
-				g.Expect(metricsOutput).To(ContainSubstring("< HTTP/1.1 200 OK"))
-			}
-			Eventually(verifyMetricsAvailable, 2*time.Minute).Should(Succeed())
+			verifyMetricsEndpoint(controllerPodName)
 		})
-
-		// +kubebuilder:scaffold:e2e-webhooks-checks
-
-		// TODO: Customize the e2e test suite with scenarios specific to your project.
-		// Consider applying sample/CR(s) and check their status and/or verifying
-		// the reconciliation by using the metrics, i.e.:
-		// metricsOutput, err := getMetricsOutput()
-		// Expect(err).NotTo(HaveOccurred(), "Failed to retrieve logs from curl pod")
-		// Expect(metricsOutput).To(ContainSubstring(
-		//    fmt.Sprintf(`controller_runtime_reconcile_total{controller="%s",result="success"} 1`,
-		//    strings.ToLower(<Kind>),
-		// ))
-
 		Context("Main", func() {
 			suite := &utils.Suite{
-				Name:            "Main",
-				NamespacePrefix: "daemonjob-test",
-				KustomizeRoot:   kustomizeRoot,
+				Name: "Main", NamespacePrefix: "daemonjob-test", KustomizeRoot: kustomizeRoot,
 			}
 			suite.Testcases = append(suite.Testcases, daemonJobTestcases()...)
-
 			suite.Run()
 		})
 	})
-})
+}
 
-// serviceAccountToken returns a token for the specified service account in the given namespace.
-// It uses the Kubernetes TokenRequest API to generate a token by directly sending a request
-// and parsing the resulting token from the API response.
+func dumpDebugInfoOnFailure(controllerPodName string) {
+	if !CurrentSpecReport().Failed() {
+		return
+	}
+	dumpCmd := func(title string, args ...string) {
+		By(title)
+		out, err := utils.Run(utils.KubectlCmd(args...))
+		if err == nil {
+			_, _ = fmt.Fprintf(GinkgoWriter, "%s:\n%s\n", title, out)
+		} else {
+			_, _ = fmt.Fprintf(GinkgoWriter, "Failed (%s): %s\n", title, err)
+		}
+	}
+	dumpCmd("Fetching controller manager pod logs", "logs", controllerPodName, "-n", namespace)
+	dumpCmd("Fetching Kubernetes events", "get", "events", "-n", namespace, "--sort-by=.lastTimestamp")
+	dumpCmd("Fetching curl-metrics logs", "logs", "curl-metrics", "-n", namespace)
+	dumpCmd("Fetching controller manager pod description", "describe", "pod", controllerPodName, "-n", namespace)
+}
+
+func waitForControllerPodRunning() string {
+	var controllerPodName string
+	By("validating that the controller-manager pod is running as expected")
+	Eventually(func(g Gomega) {
+		cmd := utils.KubectlCmd("get", "pods", "-l", "control-plane=controller-manager",
+			"-o", "go-template={{ range .items }}{{ if not .metadata.deletionTimestamp }}{{ .metadata.name }}{{ \"\\n\" }}{{ end }}{{ end }}",
+			"-n", namespace)
+		podOutput, err := utils.Run(cmd)
+		g.Expect(err).NotTo(HaveOccurred(), "Failed to retrieve controller-manager pod information")
+		podNames := utils.GetNonEmptyLines(podOutput)
+		g.Expect(podNames).To(HaveLen(1), "expected 1 controller pod running")
+		controllerPodName = podNames[0]
+		g.Expect(controllerPodName).To(ContainSubstring("controller-manager"))
+
+		output, err := utils.Run(utils.KubectlCmd("get", "pods", controllerPodName, "-o", "jsonpath={.status.phase}", "-n", namespace))
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(output).To(Equal("Running"), "Incorrect controller-manager pod status")
+	}).Should(Succeed())
+	return controllerPodName
+}
+
+func verifyMetricsEndpoint(controllerPodName string) {
+	By("creating a ClusterRoleBinding for the service account to allow access to metrics")
+	_, err := utils.Run(utils.KubectlCmd("create", "clusterrolebinding", metricsRoleBindingName,
+		"--clusterrole=daemonjob-metrics-reader", fmt.Sprintf("--serviceaccount=%s:%s", namespace, serviceAccountName)))
+	Expect(err).NotTo(HaveOccurred(), "Failed to create ClusterRoleBinding")
+
+	_, err = utils.Run(utils.KubectlCmd("get", "service", metricsServiceName, "-n", namespace))
+	Expect(err).NotTo(HaveOccurred(), "Metrics service should exist")
+
+	token, err := serviceAccountToken()
+	Expect(err).NotTo(HaveOccurred())
+	Expect(token).NotTo(BeEmpty())
+
+	waitForMetricsReady(controllerPodName)
+	runCurlMetricsPod(token)
+	Eventually(func(g Gomega) {
+		metricsOutput, err := getMetricsOutput()
+		g.Expect(err).NotTo(HaveOccurred(), "Failed to retrieve logs from curl pod")
+		g.Expect(metricsOutput).NotTo(BeEmpty())
+		g.Expect(metricsOutput).To(ContainSubstring("< HTTP/1.1 200 OK"))
+	}, 2*time.Minute).Should(Succeed())
+}
+
+func waitForMetricsReady(controllerPodName string) {
+	Eventually(func(g Gomega) {
+		output, err := utils.Run(utils.KubectlCmd("get", "pod", controllerPodName, "-n", namespace,
+			"-o", "jsonpath={.status.conditions[?(@.type=='Ready')].status}"))
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(output).To(Equal("True"), "Controller pod not ready")
+	}, 3*time.Minute, time.Second).Should(Succeed())
+
+	Eventually(func(g Gomega) {
+		output, err := utils.Run(utils.KubectlCmd("logs", controllerPodName, "-n", namespace))
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(output).To(ContainSubstring("Serving metrics server"), "Metrics server not yet started")
+	}, 3*time.Minute, time.Second).Should(Succeed())
+}
+
+func runCurlMetricsPod(token string) {
+	overrides := fmt.Sprintf(`{
+		"spec": {
+			"containers": [{
+				"name": "curl",
+				"image": "%s",
+				"command": ["/bin/sh", "-c"],
+				"args": [
+					"for i in $(seq 1 30); do curl -v -k -H 'Authorization: Bearer %s' https://%s.%s.svc.cluster.local:8443/metrics && exit 0 || sleep 2; done; exit 1"
+				],
+				"securityContext": {
+					"readOnlyRootFilesystem": true,
+					"allowPrivilegeEscalation": false,
+					"capabilities": {"drop": ["ALL"]},
+					"runAsNonRoot": true,
+					"runAsUser": 1000,
+					"seccompProfile": {"type": "RuntimeDefault"}
+				}
+			}],
+			"serviceAccountName": "%s"
+		}
+	}`, curlMetricsImage, token, metricsServiceName, namespace, serviceAccountName)
+	_, err := utils.Run(utils.KubectlCmd("run", "curl-metrics", "--restart=Never", "--namespace", namespace,
+		"--image="+curlMetricsImage, "--overrides", overrides))
+	Expect(err).NotTo(HaveOccurred(), "Failed to create curl-metrics pod")
+
+	Eventually(func(g Gomega) {
+		output, err := utils.Run(utils.KubectlCmd("get", "pods", "curl-metrics", "-o", "jsonpath={.status.phase}", "-n", namespace))
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(output).To(Equal("Succeeded"), "curl pod in wrong status")
+	}, 5*time.Minute).Should(Succeed())
+}
+
 func serviceAccountToken() (string, error) {
-	const tokenRequestRawString = `{
-		"apiVersion": "authentication.k8s.io/v1",
-		"kind": "TokenRequest"
-	}`
-
-	By("creating temporary file to store the token request")
-	secretName := fmt.Sprintf("%s-token-request", serviceAccountName)
-	tokenRequestFile := filepath.Join("/tmp", secretName)
-	err := os.WriteFile(tokenRequestFile, []byte(tokenRequestRawString), os.FileMode(0o644))
-	if err != nil {
+	const tokenRequestRawString = `{"apiVersion": "authentication.k8s.io/v1", "kind": "TokenRequest"}`
+	tokenRequestFile := filepath.Join("/tmp", fmt.Sprintf("%s-token-request", serviceAccountName))
+	if err := os.WriteFile(tokenRequestFile, []byte(tokenRequestRawString), os.FileMode(0o644)); err != nil {
 		return "", err
 	}
-
 	var out string
-	verifyTokenCreation := func(g Gomega) {
-		By("executing kubectl command to create the token")
-		cmd := utils.KubectlCmd("create", "--raw", fmt.Sprintf(
-			"/api/v1/namespaces/%s/serviceaccounts/%s/token",
-			namespace,
-			serviceAccountName,
-		), "-f", tokenRequestFile)
-
+	Eventually(func(g Gomega) {
+		cmd := utils.KubectlCmd("create", "--raw", fmt.Sprintf("/api/v1/namespaces/%s/serviceaccounts/%s/token", namespace, serviceAccountName), "-f", tokenRequestFile)
 		output, err := cmd.CombinedOutput()
 		g.Expect(err).NotTo(HaveOccurred())
-
-		By("parsing the JSON output to extract the token")
 		var token tokenRequest
-		err = json.Unmarshal(output, &token)
-		g.Expect(err).NotTo(HaveOccurred())
-
+		g.Expect(json.Unmarshal(output, &token)).To(Succeed())
 		out = token.Status.Token
-	}
-	Eventually(verifyTokenCreation).Should(Succeed())
-
-	return out, err
+	}).Should(Succeed())
+	return out, nil
 }
 
-// getMetricsOutput retrieves and returns the logs from the curl pod used to access the metrics endpoint.
 func getMetricsOutput() (string, error) {
 	By("getting the curl-metrics logs")
-	cmd := utils.KubectlCmd("logs", "curl-metrics", "-n", namespace)
-	return utils.Run(cmd)
+	return utils.Run(utils.KubectlCmd("logs", "curl-metrics", "-n", namespace))
 }
 
-// tokenRequest is a simplified representation of the Kubernetes TokenRequest API response,
-// containing only the token field that we need to extract.
 type tokenRequest struct {
 	Status struct {
 		Token string `json:"token"`

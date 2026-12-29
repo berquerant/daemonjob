@@ -60,37 +60,49 @@ func WriteYAML(w io.Writer, r *WriteResult) error {
 		return err
 	}
 	if r.Header != "" {
-		for line := range strings.SplitSeq(r.Header, "\n") {
-			if _, err := fmt.Fprintf(w, "# %s\n", line); err != nil {
-				return err
-			}
+		if err := writeCommentLines(w, r.Header); err != nil {
+			return err
 		}
 	}
-
 	for _, ar := range r.Direct {
-		setTypeMeta(ar.Object)
-		b, err := yaml.Marshal(ar.Object)
-		if err != nil {
-			return fmt.Errorf("marshal %T: %w", ar.Object, err)
-		}
-		if _, err := fmt.Fprintln(w, "---"); err != nil {
-			return err
-		}
-		if ar.Comment != "" {
-			if _, err := fmt.Fprintf(w, "# %s\n", ar.Comment); err != nil {
-				return err
-			}
-		}
-		if _, err := w.Write(b); err != nil {
+		if err := writeDirectResource(w, ar); err != nil {
 			return err
 		}
 	}
-
 	if len(r.Simulated) == 0 {
 		return nil
 	}
+	return writeSimulatedBlock(w, r.Simulated)
+}
 
-	// Open the commented block.
+func writeCommentLines(w io.Writer, text string) error {
+	for line := range strings.SplitSeq(text, "\n") {
+		if _, err := fmt.Fprintf(w, "# %s\n", line); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeDirectResource(w io.Writer, ar AnnotatedResource) error {
+	setTypeMeta(ar.Object)
+	b, err := yaml.Marshal(ar.Object)
+	if err != nil {
+		return fmt.Errorf("marshal %T: %w", ar.Object, err)
+	}
+	if _, err := fmt.Fprintln(w, "---"); err != nil {
+		return err
+	}
+	if ar.Comment != "" {
+		if _, err := fmt.Fprintf(w, "# %s\n", ar.Comment); err != nil {
+			return err
+		}
+	}
+	_, err = w.Write(b)
+	return err
+}
+
+func writeSimulatedBlock(w io.Writer, simulated []AnnotatedResource) error {
 	preamble := []string{
 		"---",
 		"# Worker Jobs (simulated)",
@@ -103,33 +115,29 @@ func WriteYAML(w io.Writer, r *WriteResult) error {
 			return err
 		}
 	}
-
-	for _, ar := range r.Simulated {
-		setTypeMeta(ar.Object)
-		b, err := yaml.Marshal(ar.Object)
-		if err != nil {
-			return fmt.Errorf("marshal simulated %T: %w", ar.Object, err)
-		}
-
-		// Output standard separator without trailing characters, followed by comment if present.
-		if _, err := fmt.Fprintln(w, "# ---"); err != nil {
+	for _, ar := range simulated {
+		if err := writeSimulatedResource(w, ar); err != nil {
 			return err
 		}
-		if ar.Comment != "" {
-			if _, err := fmt.Fprintf(w, "# %s\n", ar.Comment); err != nil {
-				return err
-			}
-		}
+	}
+	return nil
+}
 
-		// Each YAML line is prefixed with "# ".
-		for line := range strings.SplitSeq(strings.TrimRight(string(b), "\n"), "\n") {
-			if _, err := fmt.Fprintf(w, "# %s\n", line); err != nil {
-				return err
-			}
+func writeSimulatedResource(w io.Writer, ar AnnotatedResource) error {
+	setTypeMeta(ar.Object)
+	b, err := yaml.Marshal(ar.Object)
+	if err != nil {
+		return fmt.Errorf("marshal simulated %T: %w", ar.Object, err)
+	}
+	if _, err := fmt.Fprintln(w, "# ---"); err != nil {
+		return err
+	}
+	if ar.Comment != "" {
+		if _, err := fmt.Fprintf(w, "# %s\n", ar.Comment); err != nil {
+			return err
 		}
 	}
-
-	return nil
+	return writeCommentLines(w, strings.TrimRight(string(b), "\n"))
 }
 
 // setTypeMeta injects the canonical APIVersion and Kind into an object's TypeMeta.

@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -201,5 +202,14 @@ func (a TestcaseArgs) Reapply() error {
 	if err := a.Delete(true); err != nil {
 		return err
 	}
+	// Wait for asynchronous garbage collection of owned Jobs and CronJobs so the
+	// re-created CR cannot adopt a stale completed broadcast Job.
+	Eventually(func(g Gomega) {
+		for _, resource := range []string{"job", "cronjob"} {
+			out, err := Run(KubectlCmd("-n", a.Namespace, "get", resource, "-o=name", "--no-headers"))
+			g.Expect(err).To(Succeed())
+			g.Expect(strings.TrimSpace(out)).To(BeEmpty(), "waiting for %s garbage collection in %s", resource, a.Namespace)
+		}
+	}).To(Succeed())
 	return a.Apply()
 }

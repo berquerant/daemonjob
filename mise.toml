@@ -11,6 +11,7 @@ golangci-lint = "2.16.0"
 "go:github.com/elastic/crd-ref-docs" = "v0.3.0"
 "go:github.com/dadav/helm-schema/cmd/helm-schema" = "0.24.0"
 "go:sigs.k8s.io/controller-runtime/tools/setup-envtest" = "release-0.24"
+"pipx:lizard" = "1.26.2"
 
 [env]
 KUBECONFIG = "{{config_root}}/tmp/.kubeconfig"
@@ -111,9 +112,17 @@ run = "./hack/license.sh check"
 description = "Run shellcheck on tracked shell scripts"
 run = "./hack/shellcheck.sh"
 
+[tasks.lizard]
+description = "Run complexity check on non-generated Go files"
+run = "lizard -w -C 15 -L 100 -s cyclomatic_complexity -x './**/zz_generated.*.go' api cmd internal test"
+
+[tasks.check-file-lines]
+description = "Verify non-generated Go files stay within 400 lines"
+run = "./hack/check-file-lines.sh 400 api cmd internal test"
+
 [tasks.lint]
 description = "Run all linters in parallel"
-depends = ["vet", "go-fix", "golangci-lint", "check-licenses", "shellcheck"]
+depends = ["vet", "go-fix", "golangci-lint", "check-licenses", "shellcheck", "lizard", "check-file-lines"]
 
 # --- Testing ---
 
@@ -131,7 +140,7 @@ KUBEBUILDER_ASSETS="$(setup-envtest use "$k8s_ver" --bin-dir "$PWD/bin" -p path)
 [tasks.golden]
 description = "Update golden test files for daemonjobctl"
 depends = ["fmt"]
-run = "go test ./internal/daemonjobctl/... -update"
+run = "go test ./internal/daemonjobctl -update"
 
 [tasks.setup-test-e2e]
 description = "Set up k0s cluster and load images for E2E tests"

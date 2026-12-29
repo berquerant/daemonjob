@@ -26,7 +26,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -373,30 +372,4 @@ func GetJobPodNames(namespace, name string) ([]string, error) {
 		return nil, errors.New("Job has no label batch.kubernetes.io/controller-uid")
 	}
 	return GetNamesByLabelSelector(namespace, "pod", "batch.kubernetes.io/controller-uid", uid)
-}
-
-func NodeName(nodeIndex int) string {
-	return "daemonjob-k0s-worker-" + strconv.Itoa(nodeIndex)
-}
-
-func ListNodeNames() ([]string, error) {
-	out, err := Run(KubectlCmd("get", "node", "-o=custom-columns=Name:.metadata.name", "--no-headers"))
-	if err != nil {
-		return nil, err
-	}
-	return LinesIntoSlices(out), nil
-}
-
-func GetJobState(namespace, name, state string) (bool, error) {
-	status, err := Run(KubectlCmd("-n", namespace, "get", "job", name,
-		fmt.Sprintf("-o=jsonpath={.status.conditions[?(@.type=='%s')].status}", state),
-	))
-	if err != nil {
-		return false, err
-	}
-	return status == "True", nil
-}
-
-func IsEnvTrue(ket string) bool {
-	return os.Getenv(ket) == "true"
 }

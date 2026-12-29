@@ -25,7 +25,7 @@ When the controller creates a broadcast `Job`, the container running `cmd/broadc
 |---|---|
 | `doc.go` | Package-level Go documentation comment. |
 | `broadcast.go` | `Config`, `LoadConfigFromEnv`, `Runner`, `NewRunner`, `Runner.Run`, `Runner.BuildWorkerJob`, and `WriteTerminationLog`. |
-| `broadcast_test.go` | Unit tests covering environment loading, worker Job construction, dry-run validation, and creation behavior. |
+| `broadcast_test.go`, `broadcast_runner_test.go` | Unit tests covering environment loading, worker Job construction, dry-run validation, and runner execution behavior. |
 
 ## Related Packages
 

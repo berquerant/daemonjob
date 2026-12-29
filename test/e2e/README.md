@@ -16,6 +16,7 @@ The E2E suite verifies the full operator lifecycle—controller deployment, metr
 | `e2e_daemonjob_test.go`, `e2e_daemonjob_sample_test.go`, `e2e_daemonjob_node_selector_test.go`, `e2e_daemonjob_failjob_test.go` | `DaemonJob` end-to-end execution, node selector filtering, and failed-job status propagation. |
 | `e2e_daemoncronjob_sample_test.go`, `e2e_daemoncronjob_node_selector_test.go`, `e2e_daemoncronjob_failjob_test.go` | `DaemonCronJob` scheduled broadcast execution, node selector filtering, and failure scenarios. |
 | `e2e_daemoncronjobset_sample_test.go`, `e2e_daemoncronjobset_node_selector_test.go` | `DaemonCronJobSet` per-node `CronJob` creation, dynamic node scaling, and node selector filtering. |
+| `e2e_daemonjobctl_test.go` | `daemonjobctl` cluster-connected CLI flows (`get`, `-o tree`, `describe`, `logs`, `wait`, `trigger`) across all three CRDs. |
 | `kustomize/` | Kustomize overlays (`samples`, `node_selector`, `failjob`) applied during E2E scenarios. |
 
 ## Environment Variables

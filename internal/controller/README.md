@@ -19,7 +19,7 @@ This package contains the core operator logic wired into `cmd/controller`. Each 
 | File(s) | Responsibility |
 |---|---|
 | `doc.go` | Package-level Go documentation comment. |
-| `daemonjob_controller.go`, `daemonjob.go` | `DaemonJobReconciler`, finalizer management, RBAC markers, `DaemonJobBroadcastArgs`, and shared label/env constants. |
+| `daemonjob_controller.go`, `daemonjob_status.go`, `daemonjob.go` | `DaemonJobReconciler`, status updates, finalizer management, RBAC markers, `DaemonJobBroadcastArgs`, and shared label/env constants. |
 | `daemoncronjob_controller.go`, `daemoncronjob.go` | `DaemonCronJobReconciler`, finalizer management, RBAC markers, and broadcast `CronJob` resource builders. |
 | `daemoncronjobset_controller.go`, `daemoncronjobset.go` | `DaemonCronJobSetReconciler`, node-watch mapping, and per-node `CronJob` resource builders. |
 | `api.go` | Generic `Get` / `List` helpers, label-scoped resource queries, and create/update/delete utilities. |

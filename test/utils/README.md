@@ -11,7 +11,8 @@ This package encapsulates repetitive cluster operations—running `kubectl` and 
 | File | Responsibility |
 |---|---|
 | `doc.go` | Package-level Go documentation comment. |
-| `utils.go` | Command execution (`Run`, `KubectlCmd`, `ClusterCmd`), environment helpers (`IsEnvTrue`), node/resource queries, and CertManager install/uninstall utilities. |
+| `utils.go` | Command execution (`Run`, `KubectlCmd`, `ClusterCmd`), project/manifest helpers, and CertManager install/uninstall utilities. |
+| `node_env.go` | Environment helpers (`IsEnvTrue`), node name queries (`NodeName`, `ListNodeNames`), and `GetJobState`. |
 | `helper.go` | `Suite` and `Testcase` orchestration that applies kustomize manifests and runs ordered test phases across initial nodes, worker node addition (`AddNode`), and worker node removal (`RemoveNode`). |
 | `assert.go` | Gomega `Eventually*` async assertions for `DaemonJob`, `DaemonCronJob`, `DaemonCronJobSet`, and underlying `Job` / node states. |
 
