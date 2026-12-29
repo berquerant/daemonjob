@@ -70,7 +70,7 @@ func verifyDaemonCronJobSetSampleAfterAddNode(a *utils.TestcaseArgs) {
 	var namespace = a.Namespace
 
 	It("Should successfully handle sample manifest", func() {
-		By("CronJob on worker node 0 should be remained")
+		By("CronJob on worker node 0 should remain")
 		Consistently(func(g Gomega) {
 			xs, err := utils.GetNamesByLabelSelector(namespace, "cronjob",
 				controller.DaemonJobLabelDaemonCronJobSetName, resourceName,
@@ -108,14 +108,14 @@ func verifyDaemonCronJobSetSampleAfterRemoveNode(a *utils.TestcaseArgs) {
 	var namespace = a.Namespace
 
 	It("Should successfully handle sample manifest", func() {
-		By("Cronjob on worker node 1 should be deleted")
+		By("CronJob on worker node 1 should be deleted")
 		utils.EventuallyNotFoundByLabelSelector(namespace, "cronjob",
 			controller.DaemonJobLabelDaemonCronJobSetName, resourceName,
 			controller.DaemonJobLabelRole, controller.DaemonJobLabelRoleWorker,
 			controller.DaemonJobLabelNode, utils.NodeName(1),
-		).To((Succeed()))
+		).To(Succeed())
 
-		By("CronJob on worker node 0 should be remained")
+		By("CronJob on worker node 0 should remain")
 		Consistently(func(g Gomega) {
 			xs, err := utils.GetNamesByLabelSelector(namespace, "cronjob",
 				controller.DaemonJobLabelDaemonCronJobSetName, resourceName,
@@ -126,7 +126,7 @@ func verifyDaemonCronJobSetSampleAfterRemoveNode(a *utils.TestcaseArgs) {
 			g.Expect(xs).To(HaveLen(1))
 		}).To(Succeed())
 
-		By("The resoure status should be updated")
+		By("The resource status should be updated")
 		utils.EventuallyDaemonCronJobSetState(namespace, resourceName, "Available", 1, 1).To(Succeed())
 	})
 }
