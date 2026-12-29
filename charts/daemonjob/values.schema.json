@@ -17,7 +17,7 @@
           "type": "string"
         },
         "broadcastImageTag": {
-          "default": "0.0.12",
+          "default": "0.0.13",
           "title": "broadcastImageTag",
           "type": "string"
         },
@@ -105,7 +105,7 @@
                   "type": "string"
                 },
                 "tag": {
-                  "default": "0.0.12",
+                  "default": "0.0.13",
                   "title": "tag",
                   "type": "string"
                 }
