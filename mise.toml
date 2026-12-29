@@ -208,6 +208,10 @@ go build -o bin/broadcast cmd/broadcast/main.go
 go build -ldflags="-X 'github.com/berquerant/daemonjob/internal/daemonjobctl.Version=${version}'" -o bin/daemonjobctl cmd/daemonjobctl/main.go
 """
 
+[tasks.build-daemonjobctl]
+description = "Cross-build daemonjobctl release binaries and checksums.txt"
+run = "./hack/build-daemonjobctl.sh"
+
 [tasks.run]
 description = "Run controller manager from host"
 depends = ["manifests", "generate", "fmt", "vet"]

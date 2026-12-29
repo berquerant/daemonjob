@@ -8,6 +8,26 @@ It provides both:
 
 ## Installation
 
+### Using Prebuilt Binaries
+
+Download the binary for your OS and architecture (`linux` / `darwin`, `amd64` / `arm64`) along with `checksums.txt` from [GitHub Releases](https://github.com/berquerant/daemonjob/releases):
+
+```sh
+VERSION="<version>" # e.g. 0.0.11 (without leading "v")
+OS="linux"          # linux or darwin
+ARCH="amd64"        # amd64 or arm64
+
+ASSET="daemonjobctl_${VERSION}_${OS}_${ARCH}"
+BASE_URL="https://github.com/berquerant/daemonjob/releases/download/v${VERSION}"
+
+curl -fsSLO "${BASE_URL}/${ASSET}"
+curl -fsSLO "${BASE_URL}/checksums.txt"
+# Verify checksum (on macOS, replace sha256sum with: shasum -a 256)
+grep -F "  ${ASSET}" checksums.txt | sha256sum -c -
+chmod +x "${ASSET}"
+mv "${ASSET}" /usr/local/bin/daemonjobctl
+```
+
 ### Using `go install`
 
 ```sh
