@@ -182,15 +182,11 @@ func (a DaemonJobBroadcastArgs) ServiceAccount() *corev1.ServiceAccount {
 }
 
 func (a DaemonJobBroadcastArgs) Job() *batchv1.Job {
-	var (
-		job      = new(batchv1.Job)
-		dJob     = a.DaemonJob.DeepCopy()
-		dJobTmpl = dJob.Spec.JobTemplate
-		bJobSpec = dJob.Spec.BroadcastJobSpec
-	)
-	//
-	// metadata
-	//
+	job := new(batchv1.Job)
+	dJob := a.DaemonJob.DeepCopy()
+	dJobTmpl := dJob.Spec.JobTemplate
+	bJobSpec := dJob.Spec.BroadcastJobSpec
+
 	meta := &job.ObjectMeta
 	meta.Name = a.JobName()
 	meta.Namespace = a.namespace()
@@ -200,23 +196,22 @@ func (a DaemonJobBroadcastArgs) Job() *batchv1.Job {
 		meta.Labels = map[string]string{}
 	}
 	maps.Copy(meta.Labels, a.commonLabels())
-	//
-	// spec
-	//
-	spec := &job.Spec
-	spec.BackoffLimit = new(int32(0))
-	//
-	// spec.template
-	//
-	tmpl := &spec.Template
-	tmpl.Annotations = maps.Clone(meta.Annotations)
-	tmpl.Labels = maps.Clone(meta.Labels)
+
+	job.Spec.BackoffLimit = new(int32(0))
+	job.Spec.Template = a.broadcastPodTemplate(meta.Annotations, meta.Labels, bJobSpec)
+	return job
+}
+
+func (a DaemonJobBroadcastArgs) broadcastPodTemplate(annotations, labels map[string]string, bJobSpec daemonjobv1.DaemonJobBroadcastJobSpec) corev1.PodTemplateSpec {
+	var tmpl corev1.PodTemplateSpec
+	tmpl.Annotations = maps.Clone(annotations)
+	tmpl.Labels = maps.Clone(labels)
 	tmpl.Spec.RestartPolicy = corev1.RestartPolicyNever
 	tmpl.Spec.ServiceAccountName = a.serviceAccountName()
-	tmpl.Spec.SecurityContext = new(corev1.PodSecurityContext)
-	tmpl.Spec.SecurityContext.RunAsNonRoot = new(true)
-	tmpl.Spec.SecurityContext.SeccompProfile = new(corev1.SeccompProfile)
-	tmpl.Spec.SecurityContext.SeccompProfile.Type = corev1.SeccompProfileTypeRuntimeDefault
+	tmpl.Spec.SecurityContext = &corev1.PodSecurityContext{
+		RunAsNonRoot:   new(true),
+		SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
+	}
 	tmpl.Spec.Affinity = bJobSpec.Affinity
 	tmpl.Spec.ImagePullSecrets = bJobSpec.ImagePullSecrets
 	tmpl.Spec.NodeName = bJobSpec.NodeName
@@ -227,64 +222,29 @@ func (a DaemonJobBroadcastArgs) Job() *batchv1.Job {
 	tmpl.Spec.SchedulerName = bJobSpec.SchedulerName
 	tmpl.Spec.Tolerations = bJobSpec.Tolerations
 	tmpl.Spec.TopologySpreadConstraints = bJobSpec.TopologySpreadConstraints
-	//
-	// spec.template.volumes
-	//
-	var tmpVolume corev1.Volume
-	tmpVolume.Name = "tmp"
-	tmpVolume.EmptyDir = new(corev1.EmptyDirVolumeSource)
-	tmpl.Spec.Volumes = []corev1.Volume{tmpVolume}
-	//
-	// spec.template.spec.containers
-	//
-	var container corev1.Container
-	var tmpVolumeMount corev1.VolumeMount
-	tmpVolumeMount.Name = tmpVolume.Name
-	tmpVolumeMount.MountPath = "/tmp"
-	container.VolumeMounts = []corev1.VolumeMount{tmpVolumeMount}
-	container.Name = DaemonJobBroadcastContainerName
-	container.SecurityContext = new(corev1.SecurityContext)
-	container.SecurityContext.AllowPrivilegeEscalation = new(false)
-	container.SecurityContext.ReadOnlyRootFilesystem = new(true)
-	container.SecurityContext.Capabilities = new(corev1.Capabilities)
-	container.SecurityContext.Capabilities.Drop = []corev1.Capability{"ALL"}
-	container.Image = a.Image
-	container.Resources = bJobSpec.Resources
-	container.Env = []corev1.EnvVar{
+	tmpl.Spec.Volumes = []corev1.Volume{{Name: "tmp", EmptyDir: new(corev1.EmptyDirVolumeSource)}}
+	tmpl.Spec.Containers = []corev1.Container{
 		{
-			Name: DaemonJobEnvSelfName,
-			ValueFrom: &corev1.EnvVarSource{
-				FieldRef: &corev1.ObjectFieldSelector{
-					FieldPath: "metadata.labels['batch.kubernetes.io/job-name']",
-				},
+			Name:         DaemonJobBroadcastContainerName,
+			Image:        a.Image,
+			Resources:    bJobSpec.Resources,
+			VolumeMounts: []corev1.VolumeMount{{Name: "tmp", MountPath: "/tmp"}},
+			SecurityContext: &corev1.SecurityContext{
+				AllowPrivilegeEscalation: new(false),
+				ReadOnlyRootFilesystem:   new(true),
+				Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
 			},
-		},
-		{
-			Name: DaemonJobEnvNamespace,
-			ValueFrom: &corev1.EnvVarSource{
-				FieldRef: &corev1.ObjectFieldSelector{
-					FieldPath: "metadata.namespace",
-				},
-			},
-		},
-		{
-			Name: DaemonJobEnvControllerUid,
-			ValueFrom: &corev1.EnvVarSource{
-				FieldRef: &corev1.ObjectFieldSelector{
-					FieldPath: "metadata.labels['batch.kubernetes.io/controller-uid']",
-				},
-			},
-		},
-		{
-			Name: DaemonJobEnvDaemonJobName,
-			ValueFrom: &corev1.EnvVarSource{
-				FieldRef: &corev1.ObjectFieldSelector{
-					FieldPath: fmt.Sprintf(`metadata.labels['%s']`, DaemonJobLabelDaemonJobName),
-				},
-			},
+			Env: broadcastEnvVars(),
 		},
 	}
-	tmpl.Spec.Containers = []corev1.Container{container}
+	return tmpl
+}
 
-	return job
+func broadcastEnvVars() []corev1.EnvVar {
+	return []corev1.EnvVar{
+		{Name: DaemonJobEnvSelfName, ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}},
+		{Name: DaemonJobEnvNamespace, ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.namespace"}}},
+		{Name: DaemonJobEnvControllerUid, ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.labels['batch.kubernetes.io/controller-uid']"}}},
+		{Name: DaemonJobEnvDaemonJobName, ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: fmt.Sprintf(`metadata.labels['%s']`, DaemonJobLabelDaemonJobName)}}},
+	}
 }

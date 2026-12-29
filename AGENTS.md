@@ -78,7 +78,7 @@ Before declaring any task or PR complete, you MUST execute and pass all verifica
 # 1. Code Quality & Linting
 mise run fmt
 mise run vet
-mise run lint        # Runs vet, go-fix, golangci-lint, check-licenses, shellcheck
+mise run lint        # Runs vet, go-fix, golangci-lint, check-licenses, shellcheck, lizard, check-file-lines
 
 # 2. Unit Tests
 mise run test        # Runs controller & internal unit tests with envtest
@@ -92,6 +92,12 @@ mise run test-e2e    # Spawns local K0s cluster and executes full E2E suite
 - **License Headers**: All new Go files must include the license header specified in `hack/boilerplate.go.txt`.
 - **Package Documentation**: Every non-generated Go package directory must maintain a package-comment-only `doc.go` and a structured `README.md` explaining its contents.
 - **ShellCheck**: All shell script changes (`*.sh`) must pass `shellcheck` with zero warnings.
+- **File Length Limit**: Every non-generated `.go` file MUST NOT exceed **400 lines** (enforced by `mise run check-file-lines`). Split oversized files into cohesive, single-responsibility files (e.g. grouping types, collection, rendering, or test suites).
+- **Function Complexity Limits**: Keep Cyclomatic Complexity (CCN) **<= 15** and function length **<= 100 lines** per function, including test functions (enforced by `mise run lizard`).
+- **Signature Clarity**: When a function or method has many parameters (guideline: **>= 5**) or return values (guideline: **>= 4**), or consecutive same-typed primitives that are ambiguous at call sites, refactor them using dedicated options/result `struct` types or document their semantics clearly in Go doc comments.
+- **Table-Driven Tests**: Prefer declarative, table-driven unit tests (`tests := []struct{ ... }`) covering happy paths, boundaries, and error cases unless a table would obscure a single stateful lifecycle or concurrency invariant.
+- **Unit-Explicit & Documented Constants**: Encode physical or logical units in constant identifiers (e.g. `...Bytes`, `...Chars`, `...Lines`, `...Sec`) or use `time.Duration`. Document constants concisely with their meaning and rationale, and justify intentionally hardcoded invariants (e.g. Kubernetes API limits) inline.
+- **Comments for Non-Obvious Identifiers & Logic**: Add concise **Why-first** comments for non-obvious branches, ordering constraints, guards, or invariants, and doc comments for non-obvious struct fields, interfaces, functions, and methods. Avoid trivial comments that restate identifiers.
 - **Least-Privilege & Namespace-Scoped RBAC**: Never bind a `ClusterRole` granting namespace-scoped write permissions (e.g. `batch/v1.jobs`) via `ClusterRoleBinding`. Separate cluster-scoped read-only permissions (e.g. `nodes`) into a dedicated `ClusterRoleBinding`, and bind namespace-scoped permissions via a `RoleBinding` with an `OwnerReference` in the CR's namespace.
 - **Collision-Free Cluster-Scoped Naming**: Never derive cluster-scoped resource names (such as `ClusterRoleBinding`) by naively concatenating `<namespace>-<name>` with `-`, because both segments can contain hyphens and collide across namespaces. Always include a deterministic hash of `(namespace, name, ...)` and bound total length.
 - **Safe `CreateOrUpdate` Mutation**: Always apply desired mutable fields (`Spec`, `Labels`, `Annotations`, `Subjects`) inside the `controllerutil.CreateOrUpdate` `MutateFn` callback rather than pre-populating `obj` beforehand, because `Get` overwrites `obj` on existing resources; guard immutable fields (e.g. `RoleRef`, `Job.Spec`) with `CreationTimestamp.IsZero()`.

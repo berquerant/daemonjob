@@ -24,7 +24,33 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+const (
+	testCondAvailable   = "Available"
+	testCondDegraded    = "Degraded"
+	testCondProgressing = "Progressing"
+	testReasonNotFound  = "NotFound"
+	testObservedGen     = int64(7)
+)
+
+type testStatusWrapper struct {
+	c []metav1.Condition
+	s *controller.Status
+}
+
+func newTestStatusWrapper() *testStatusWrapper {
+	var w testStatusWrapper
+	w.s = controller.NewStatus(&w.c, testCondAvailable, testCondProgressing, testCondDegraded, testReasonNotFound, testObservedGen)
+	return &w
+}
+
+func newTestCondition(typ string, status metav1.ConditionStatus, reason, message string) metav1.Condition {
+	return metav1.Condition{
+		Type: typ, Status: status, Reason: reason, Message: message, ObservedGeneration: testObservedGen,
+	}
+}
+
 func assertConditions(t *testing.T, want, got []metav1.Condition) {
+	t.Helper()
 	type Cond struct {
 		Type               string
 		Status             metav1.ConditionStatus
@@ -32,19 +58,11 @@ func assertConditions(t *testing.T, want, got []metav1.Condition) {
 		Message            string
 		ObservedGeneration int64
 	}
-	var (
-		asCond = func(c metav1.Condition) Cond {
-			return Cond{
-				Type:               c.Type,
-				Status:             c.Status,
-				Reason:             c.Reason,
-				Message:            c.Message,
-				ObservedGeneration: c.ObservedGeneration,
-			}
-		}
-		w = make([]Cond, len(want))
-		g = make([]Cond, len(got))
-	)
+	asCond := func(c metav1.Condition) Cond {
+		return Cond{Type: c.Type, Status: c.Status, Reason: c.Reason, Message: c.Message, ObservedGeneration: c.ObservedGeneration}
+	}
+	w := make([]Cond, len(want))
+	g := make([]Cond, len(got))
 	for i, x := range want {
 		w[i] = asCond(x)
 	}
@@ -54,163 +72,112 @@ func assertConditions(t *testing.T, want, got []metav1.Condition) {
 	assert.Equal(t, w, g)
 }
 
-func TestStatus(t *testing.T) {
-	const (
-		available   = "Available"
-		degraded    = "Degraded"
-		progressing = "Progressing"
-		notFound    = "NotFound"
-	)
-	type Status struct {
-		c []metav1.Condition
-		s *controller.Status
+func TestStatusState(t *testing.T) {
+	tests := []struct {
+		name       string
+		conditions []metav1.Condition
+		want       string
+		unknown    bool
+	}{
+		{name: "empty conditions", unknown: true},
+		{name: "no true statuses", conditions: []metav1.Condition{newTestCondition(testCondAvailable, metav1.ConditionFalse, "", "")}, unknown: true},
+		{name: "progressing", conditions: []metav1.Condition{newTestCondition(testCondProgressing, metav1.ConditionTrue, "", "")}, want: testCondProgressing},
+		{
+			name: "degraded",
+			conditions: []metav1.Condition{
+				newTestCondition(testCondProgressing, metav1.ConditionTrue, "", ""),
+				newTestCondition(testCondDegraded, metav1.ConditionTrue, "", ""),
+			},
+			want: testCondDegraded,
+		},
+		{
+			name: "available",
+			conditions: []metav1.Condition{
+				newTestCondition(testCondAvailable, metav1.ConditionTrue, "", ""),
+				newTestCondition(testCondProgressing, metav1.ConditionTrue, "", ""),
+				newTestCondition(testCondDegraded, metav1.ConditionFalse, "", ""),
+			},
+			want: testCondAvailable,
+		},
 	}
-	const observedGen int64 = 7
-	var (
-		newStatus = func() *Status {
-			var s Status
-			s.s = controller.NewStatus(&s.c, available, progressing, degraded, notFound, observedGen)
-			return &s
-		}
-		newCondition = func(typ string, status metav1.ConditionStatus, reason, message string) metav1.Condition {
-			var c metav1.Condition
-			c.Type = typ
-			c.Status = status
-			c.Reason = reason
-			c.Message = message
-			c.ObservedGeneration = observedGen
-			return c
-		}
-	)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestStatusWrapper()
+			s.s.Set(tc.conditions...)
+			got, ok := s.s.State()
+			if tc.unknown {
+				assert.False(t, ok)
+				return
+			}
+			assert.True(t, ok)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
 
-	t.Run("State", func(t *testing.T) {
-		for _, tc := range []struct {
-			name       string
-			conditions []metav1.Condition
-			want       string
-			unknown    bool
-		}{
-			{
-				name:    "empty conditions",
-				unknown: true,
-			},
-			{
-				name: "no true statuses",
-				conditions: []metav1.Condition{
-					newCondition(available, metav1.ConditionFalse, "", ""),
-				},
-				unknown: true,
-			},
-			{
-				name: "progressing",
-				conditions: []metav1.Condition{
-					newCondition(progressing, metav1.ConditionTrue, "", ""),
-				},
-				want: progressing,
-			},
-			{
-				name: "degraded",
-				conditions: []metav1.Condition{
-					newCondition(progressing, metav1.ConditionTrue, "", ""),
-					newCondition(degraded, metav1.ConditionTrue, "", ""),
-				},
-				want: degraded,
-			},
-			{
-				name: "available",
-				conditions: []metav1.Condition{
-					newCondition(available, metav1.ConditionTrue, "", ""),
-					newCondition(progressing, metav1.ConditionTrue, "", ""),
-					newCondition(degraded, metav1.ConditionFalse, "", ""),
-				},
-				want: available,
-			},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				s := newStatus()
-				s.s.Set(tc.conditions...)
-				got, ok := s.s.State()
-				if tc.unknown {
-					assert.False(t, ok)
-					return
-				}
-				assert.True(t, ok)
-				assert.Equal(t, tc.want, got)
-			})
-		}
-	})
-
+func TestStatusMutators(t *testing.T) {
 	t.Run("SetProgressing", func(t *testing.T) {
-		s := newStatus()
+		s := newTestStatusWrapper()
 		s.s.SetProgressing("REASON", "MESSAGE")
 		assertConditions(t, []metav1.Condition{
-			newCondition(progressing, metav1.ConditionTrue, "REASON", "MESSAGE"),
-			newCondition(available, metav1.ConditionFalse, "REASON", ""),
-			newCondition(degraded, metav1.ConditionFalse, "REASON", ""),
+			newTestCondition(testCondProgressing, metav1.ConditionTrue, "REASON", "MESSAGE"),
+			newTestCondition(testCondAvailable, metav1.ConditionFalse, "REASON", ""),
+			newTestCondition(testCondDegraded, metav1.ConditionFalse, "REASON", ""),
 		}, s.c)
 	})
 
 	t.Run("SetProgressing after SetNotFound transitions State to progressing", func(t *testing.T) {
-		s := newStatus()
+		s := newTestStatusWrapper()
 		s.s.SetNotFound("Job")
 		st, ok := s.s.State()
 		assert.True(t, ok)
-		assert.Equal(t, degraded, st)
-
+		assert.Equal(t, testCondDegraded, st)
 		s.s.SetProgressing("Broadcasting", "Broadcast is running")
 		st, ok = s.s.State()
 		assert.True(t, ok)
-		assert.Equal(t, progressing, st)
+		assert.Equal(t, testCondProgressing, st)
 	})
 
 	t.Run("SetNotFound", func(t *testing.T) {
-		s := newStatus()
+		s := newTestStatusWrapper()
 		s.s.SetNotFound("NAME")
 		assertConditions(t, []metav1.Condition{
-			newCondition(available, metav1.ConditionFalse, notFound, ""),
-			newCondition(degraded, metav1.ConditionTrue, notFound, "NAME is not found"),
-			newCondition(progressing, metav1.ConditionFalse, notFound, ""),
+			newTestCondition(testCondAvailable, metav1.ConditionFalse, testReasonNotFound, ""),
+			newTestCondition(testCondDegraded, metav1.ConditionTrue, testReasonNotFound, "NAME is not found"),
+			newTestCondition(testCondProgressing, metav1.ConditionFalse, testReasonNotFound, ""),
 		}, s.c)
 	})
 
-	t.Run("SetPair", func(t *testing.T) {
-		t.Run("ok", func(t *testing.T) {
-			s := newStatus()
-			s.s.SetPair(true, "REASON", "MESSAGE")
-			assertConditions(t, []metav1.Condition{
-				newCondition(available, metav1.ConditionTrue, "REASON", "MESSAGE"),
-				newCondition(degraded, metav1.ConditionFalse, "REASON", ""),
-				newCondition(progressing, metav1.ConditionFalse, "REASON", ""),
-			}, s.c)
-		})
-		t.Run("not ok", func(t *testing.T) {
-			s := newStatus()
-			s.s.SetPair(false, "REASON", "MESSAGE")
-			assertConditions(t, []metav1.Condition{
-				newCondition(available, metav1.ConditionFalse, "REASON", ""),
-				newCondition(degraded, metav1.ConditionTrue, "REASON", "MESSAGE"),
-				newCondition(progressing, metav1.ConditionFalse, "REASON", ""),
-			}, s.c)
-		})
+	t.Run("SetPair ok", func(t *testing.T) {
+		s := newTestStatusWrapper()
+		s.s.SetPair(true, "REASON", "MESSAGE")
+		assertConditions(t, []metav1.Condition{
+			newTestCondition(testCondAvailable, metav1.ConditionTrue, "REASON", "MESSAGE"),
+			newTestCondition(testCondDegraded, metav1.ConditionFalse, "REASON", ""),
+			newTestCondition(testCondProgressing, metav1.ConditionFalse, "REASON", ""),
+		}, s.c)
+	})
+
+	t.Run("SetPair not ok", func(t *testing.T) {
+		s := newTestStatusWrapper()
+		s.s.SetPair(false, "REASON", "MESSAGE")
+		assertConditions(t, []metav1.Condition{
+			newTestCondition(testCondAvailable, metav1.ConditionFalse, "REASON", ""),
+			newTestCondition(testCondDegraded, metav1.ConditionTrue, "REASON", "MESSAGE"),
+			newTestCondition(testCondProgressing, metav1.ConditionFalse, "REASON", ""),
+		}, s.c)
 	})
 
 	t.Run("Set", func(t *testing.T) {
-		s := newStatus()
+		s := newTestStatusWrapper()
 		s.s.Set()
 		assert.Zero(t, s.c)
-
-		c1 := newCondition(available, metav1.ConditionTrue, "", "")
+		c1 := newTestCondition(testCondAvailable, metav1.ConditionTrue, "", "")
+		c2 := newTestCondition(testCondDegraded, metav1.ConditionFalse, "", "")
 		s.s.Set(c1)
-		assertConditions(t, []metav1.Condition{
-			c1,
-		}, s.c)
-
-		c2 := newCondition(degraded, metav1.ConditionFalse, "", "")
+		assertConditions(t, []metav1.Condition{c1}, s.c)
 		s.s.Set(c2)
-		assertConditions(t, []metav1.Condition{
-			c1,
-			c2,
-		}, s.c)
+		assertConditions(t, []metav1.Condition{c1, c2}, s.c)
 	})
 }
 
@@ -220,210 +187,31 @@ func TestConditionStatus(t *testing.T) {
 }
 
 func TestCheckJobStatus(t *testing.T) {
-	for _, tc := range []struct {
+	tests := []struct {
 		name       string
 		conditions []batchv1.JobCondition
 		want       *controller.JobStatus
 	}{
+		{name: "progressing", conditions: []batchv1.JobCondition{}, want: &controller.JobStatus{Type: controller.JobStatusProgressing}},
 		{
-			name:       "progressing",
-			conditions: []batchv1.JobCondition{},
-			want: &controller.JobStatus{
-				Type: controller.JobStatusProgressing,
-			},
+			name:       "complete",
+			conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue, Reason: "CompletionsReached", Message: "Reached expected number of succeeded pods"}},
+			want:       &controller.JobStatus{Type: controller.JobStatusComplete, Reason: "CompletionsReached", Message: "Reached expected number of succeeded pods"},
 		},
 		{
-			name: "complete",
-			conditions: []batchv1.JobCondition{
-				{
-					Type:    batchv1.JobComplete,
-					Status:  corev1.ConditionTrue,
-					Reason:  "CompletionsReached",
-					Message: "Reached expected number of succeeded pods",
-				},
-			},
-			want: &controller.JobStatus{
-				Type:    controller.JobStatusComplete,
-				Reason:  "CompletionsReached",
-				Message: "Reached expected number of succeeded pods",
-			},
+			name:       "failed",
+			conditions: []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, Reason: "BackoffLimitExceeded", Message: "Job has reached the specified backoff limit"}},
+			want:       &controller.JobStatus{Type: controller.JobStatusFailed, Reason: "BackoffLimitExceeded", Message: "Job has reached the specified backoff limit"},
 		},
 		{
-			name: "failed",
-			conditions: []batchv1.JobCondition{
-				{
-					Type:    batchv1.JobFailed,
-					Status:  corev1.ConditionTrue,
-					Reason:  "BackoffLimitExceeded",
-					Message: "Job has reached the specified backoff limit",
-				},
-			},
-			want: &controller.JobStatus{
-				Type:    controller.JobStatusFailed,
-				Reason:  "BackoffLimitExceeded",
-				Message: "Job has reached the specified backoff limit",
-			},
+			name:       "ignore status false",
+			conditions: []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionFalse, Reason: "BackoffLimitExceeded", Message: "Job has reached the specified backoff limit"}},
+			want:       &controller.JobStatus{Type: controller.JobStatusProgressing},
 		},
-		{
-			name: "ignore status false",
-			conditions: []batchv1.JobCondition{
-				{
-					Type:    batchv1.JobFailed,
-					Status:  corev1.ConditionFalse,
-					Reason:  "BackoffLimitExceeded",
-					Message: "Job has reached the specified backoff limit",
-				},
-			},
-			want: &controller.JobStatus{
-				Type: controller.JobStatusProgressing,
-			},
-		},
-	} {
+	}
+	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, controller.CheckJobStatus(tc.conditions))
-		})
-	}
-}
-
-func TestCollectTerminationLogs(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		status *corev1.PodStatus
-		want   controller.TerminationLogs
-	}{
-		{
-			name: "running",
-			status: &corev1.PodStatus{
-				ContainerStatuses: []corev1.ContainerStatus{
-					{
-						Name:  "main",
-						Image: "image",
-						State: corev1.ContainerState{
-							Running: &corev1.ContainerStateRunning{},
-						},
-					},
-				},
-			},
-			want: controller.TerminationLogs(nil),
-		},
-		{
-			name: "waiting",
-			status: &corev1.PodStatus{
-				ContainerStatuses: []corev1.ContainerStatus{
-					{
-						Name:  "main",
-						Image: "image",
-						State: corev1.ContainerState{
-							Waiting: &corev1.ContainerStateWaiting{
-								Message: "MESSAGE",
-							},
-						},
-					},
-				},
-			},
-			want: controller.TerminationLogs(nil),
-		},
-		{
-			name: "terminated but no message",
-			status: &corev1.PodStatus{
-				ContainerStatuses: []corev1.ContainerStatus{
-					{
-						Name:  "main",
-						Image: "image",
-						State: corev1.ContainerState{
-							Terminated: &corev1.ContainerStateTerminated{
-								ExitCode: 0,
-							},
-						},
-					},
-				},
-			},
-			want: controller.TerminationLogs([]controller.TerminationLog{
-				{
-					Container: "main",
-					ExitCode:  0,
-					Kind:      "Container",
-				},
-			}),
-		},
-		{
-			name: "got log",
-			status: &corev1.PodStatus{
-				ContainerStatuses: []corev1.ContainerStatus{
-					{
-						Name:  "main",
-						Image: "image",
-						State: corev1.ContainerState{
-							Terminated: &corev1.ContainerStateTerminated{
-								ExitCode: 1,
-								Message:  "MESSAGE",
-							},
-						},
-					},
-				},
-			},
-			want: controller.TerminationLogs([]controller.TerminationLog{
-				{
-					Container: "main",
-					Message:   "MESSAGE",
-					ExitCode:  1,
-					Kind:      "Container",
-				},
-			}),
-		},
-		{
-			name: "got log from init container",
-			status: &corev1.PodStatus{
-				InitContainerStatuses: []corev1.ContainerStatus{
-					{
-						Name:  "main",
-						Image: "image",
-						State: corev1.ContainerState{
-							Terminated: &corev1.ContainerStateTerminated{
-								ExitCode: 1,
-								Message:  "MESSAGE",
-							},
-						},
-					},
-				},
-			},
-			want: controller.TerminationLogs([]controller.TerminationLog{
-				{
-					Container: "main",
-					Message:   "MESSAGE",
-					ExitCode:  1,
-					Kind:      "InitContainer",
-				},
-			}),
-		},
-		{
-			name: "got log from ephemeral container",
-			status: &corev1.PodStatus{
-				EphemeralContainerStatuses: []corev1.ContainerStatus{
-					{
-						Name:  "main",
-						Image: "image",
-						State: corev1.ContainerState{
-							Terminated: &corev1.ContainerStateTerminated{
-								ExitCode: 1,
-								Message:  "MESSAGE",
-							},
-						},
-					},
-				},
-			},
-			want: controller.TerminationLogs([]controller.TerminationLog{
-				{
-					Container: "main",
-					Message:   "MESSAGE",
-					ExitCode:  1,
-					Kind:      "EphemeralContainer",
-				},
-			}),
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, controller.CollectTerminationLogs(tc.status))
 		})
 	}
 }

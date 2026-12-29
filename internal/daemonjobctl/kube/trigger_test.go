@@ -37,32 +37,28 @@ import (
 
 func TestTriggerValidations(t *testing.T) {
 	fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).Build()
-
-	t.Run("rejects DaemonJob", func(t *testing.T) {
-		_, err := kube.Trigger(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonJob, Name: "dj"}, "ops", kube.TriggerOptions{}, &bytes.Buffer{}, &bytes.Buffer{})
-		require.Error(t, err)
-	})
-
-	t.Run("rejects --node on DaemonCronJob", func(t *testing.T) {
-		_, err := kube.Trigger(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonCronJob, Name: "dcj"}, "ops", kube.TriggerOptions{Nodes: []string{"n1"}}, &bytes.Buffer{}, &bytes.Buffer{})
-		require.Error(t, err)
-	})
-
-	t.Run("rejects invalid run-id", func(t *testing.T) {
-		_, err := kube.Trigger(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonCronJob, Name: "dcj"}, "ops", kube.TriggerOptions{RunID: "INVALID_ID"}, &bytes.Buffer{}, &bytes.Buffer{})
-		require.Error(t, err)
-	})
+	tests := []struct {
+		name string
+		ref  kube.ResourceRef
+		opts kube.TriggerOptions
+	}{
+		{"rejects DaemonJob", kube.ResourceRef{Kind: kube.KindDaemonJob, Name: "dj"}, kube.TriggerOptions{}},
+		{"rejects --node on DaemonCronJob", kube.ResourceRef{Kind: kube.KindDaemonCronJob, Name: "dcj"}, kube.TriggerOptions{Nodes: []string{"n1"}}},
+		{"rejects invalid run-id", kube.ResourceRef{Kind: kube.KindDaemonCronJob, Name: "dcj"}, kube.TriggerOptions{RunID: "INVALID_ID"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := kube.Trigger(context.Background(), fc, tt.ref, "ops", tt.opts, &bytes.Buffer{}, &bytes.Buffer{})
+			require.Error(t, err)
+		})
+	}
 }
 
-func TestTriggerDaemonCronJobAndSet(t *testing.T) {
+func TestTriggerDaemonCronJobClientDryRun(t *testing.T) {
 	dcj := &daemonjobv1.DaemonCronJob{Name: "nightly", Namespace: "ops"}
 	bcj := &batchv1.CronJob{
-		Name:      "nightly-dcj",
-		Namespace: "ops",
-		Labels: map[string]string{
-			controller.DaemonJobLabelDaemonCronJobName: "nightly",
-			controller.DaemonJobLabelRole:              controller.DaemonJobLabelRoleBroadcast,
-		},
+		Name: "nightly-dcj", Namespace: "ops",
+		Labels: map[string]string{controller.DaemonJobLabelDaemonCronJobName: "nightly", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleBroadcast},
 		Spec: batchv1.CronJobSpec{
 			Schedule: "0 0 * * *",
 			JobTemplate: batchv1.JobTemplateSpec{
@@ -73,118 +69,94 @@ func TestTriggerDaemonCronJobAndSet(t *testing.T) {
 						"batch.kubernetes.io/controller-uid":       "strip-me",
 					},
 				},
-				Spec: batchv1.JobSpec{
-					Template: corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							RestartPolicy: corev1.RestartPolicyNever,
-							Containers:    []corev1.Container{{Name: "broadcast", Image: "img:1"}},
-						},
-					},
-				},
+				Spec: batchv1.JobSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{
+					RestartPolicy: corev1.RestartPolicyNever,
+					Containers:    []corev1.Container{{Name: "broadcast", Image: "img:1"}},
+				}}},
 			},
 		},
 	}
 
-	t.Run("DaemonCronJob client dry-run omits OwnerReferences and sets manual metadata", func(t *testing.T) {
-		fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).WithObjects(dcj, bcj).Build()
-		var out bytes.Buffer
-		res, err := kube.Trigger(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonCronJob, Name: "nightly"}, "ops", kube.TriggerOptions{
-			RunID:  "test-run-1",
-			DryRun: "client",
-		}, &out, &bytes.Buffer{})
-		require.NoError(t, err)
-		require.Len(t, res.Jobs, 1)
-		j := res.Jobs[0]
-		assert.Empty(t, j.OwnerReferences)
-		assert.Equal(t, "test-run-1", j.Labels[daemonjobctl.LabelManualRun])
-		assert.NotContains(t, j.Labels, "batch.kubernetes.io/controller-uid")
-		assert.Equal(t, daemonjobctl.InstantiateManual, j.Annotations[daemonjobctl.AnnotationCronJobInstantiate])
-		assert.Contains(t, out.String(), "kind: Job")
-	})
+	fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).WithObjects(dcj, bcj).Build()
+	var out bytes.Buffer
+	res, err := kube.Trigger(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonCronJob, Name: "nightly"}, "ops", kube.TriggerOptions{
+		RunID: "test-run-1", DryRun: "client",
+	}, &out, &bytes.Buffer{})
+	require.NoError(t, err)
+	require.Len(t, res.Jobs, 1)
+	j := res.Jobs[0]
+	assert.Empty(t, j.OwnerReferences)
+	assert.Equal(t, "test-run-1", j.Labels[daemonjobctl.LabelManualRun])
+	assert.NotContains(t, j.Labels, "batch.kubernetes.io/controller-uid")
+	assert.Equal(t, daemonjobctl.InstantiateManual, j.Annotations[daemonjobctl.AnnotationCronJobInstantiate])
+	assert.Contains(t, out.String(), "kind: Job")
+}
 
-	t.Run("DaemonCronJobSet two-stage dry-run creates zero jobs on failure", func(t *testing.T) {
-		dcjs := &daemonjobv1.DaemonCronJobSet{Name: "hourly", Namespace: "ops"}
-		cj1 := &batchv1.CronJob{
-			Name: "hourly-n1-dcjs", Namespace: "ops",
-			Labels: map[string]string{
-				controller.DaemonJobLabelDaemonCronJobSetName: "hourly",
-				controller.DaemonJobLabelRole:                 controller.DaemonJobLabelRoleWorker,
-				controller.DaemonJobLabelNode:                 "n1",
-			},
-			Spec: batchv1.CronJobSpec{Schedule: "0 * * * *"},
-		}
-		cj2 := &batchv1.CronJob{
-			Name: "hourly-n2-dcjs", Namespace: "ops",
-			Labels: map[string]string{
-				controller.DaemonJobLabelDaemonCronJobSetName: "hourly",
-				controller.DaemonJobLabelRole:                 controller.DaemonJobLabelRoleWorker,
-				controller.DaemonJobLabelNode:                 "n2",
-			},
-			Spec: batchv1.CronJobSpec{Schedule: "0 * * * *"},
-		}
-		realCreates := 0
-		fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).WithObjects(dcjs, cj1, cj2).
-			WithInterceptorFuncs(interceptor.Funcs{
-				Create: func(ctx context.Context, cl client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
-					var isDryRun bool
-					for _, o := range opts {
-						if o == client.DryRunAll {
-							isDryRun = true
-						}
+func TestTriggerDaemonCronJobSetTwoStageDryRun(t *testing.T) {
+	dcjs := &daemonjobv1.DaemonCronJobSet{Name: "hourly", Namespace: "ops"}
+	cj1 := &batchv1.CronJob{
+		Name: "hourly-n1-dcjs", Namespace: "ops",
+		Labels: map[string]string{controller.DaemonJobLabelDaemonCronJobSetName: "hourly", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: "n1"},
+		Spec:   batchv1.CronJobSpec{Schedule: "0 * * * *"},
+	}
+	cj2 := &batchv1.CronJob{
+		Name: "hourly-n2-dcjs", Namespace: "ops",
+		Labels: map[string]string{controller.DaemonJobLabelDaemonCronJobSetName: "hourly", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: "n2"},
+		Spec:   batchv1.CronJobSpec{Schedule: "0 * * * *"},
+	}
+	realCreates := 0
+	fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).WithObjects(dcjs, cj1, cj2).
+		WithInterceptorFuncs(interceptor.Funcs{
+			Create: func(ctx context.Context, cl client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+				var isDryRun bool
+				for _, o := range opts {
+					if o == client.DryRunAll {
+						isDryRun = true
 					}
-					if isDryRun && obj.GetName() == controller.BoundedResourceName(controller.MaxJobNameLength, "hourly-n2-dcjs", "manual", "r2") {
-						return errors.New("admission rejected n2")
-					}
-					if !isDryRun {
-						realCreates++
-					}
-					return cl.Create(ctx, obj, opts...)
-				},
-			}).Build()
-
-		_, err := kube.Trigger(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonCronJobSet, Name: "hourly"}, "ops", kube.TriggerOptions{
-			RunID: "r2",
-		}, &bytes.Buffer{}, &bytes.Buffer{})
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "admission rejected n2")
-		assert.Zero(t, realCreates)
-	})
-
-	t.Run("DaemonCronJobSet create with --wait propagates manual-run label to pod template", func(t *testing.T) {
-		dcjs := &daemonjobv1.DaemonCronJobSet{Name: "hourly", Namespace: "ops"}
-		cj1 := &batchv1.CronJob{
-			Name: "hourly-n1-dcjs", Namespace: "ops",
-			Labels: map[string]string{
-				controller.DaemonJobLabelDaemonCronJobSetName: "hourly",
-				controller.DaemonJobLabelRole:                 controller.DaemonJobLabelRoleWorker,
-				controller.DaemonJobLabelNode:                 "n1",
-			},
-			Spec: batchv1.CronJobSpec{Schedule: "0 * * * *"},
-		}
-		fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).WithStatusSubresource(&batchv1.Job{}).WithObjects(dcjs, cj1).Build()
-		jobName := controller.BoundedResourceName(controller.MaxJobNameLength, "hourly-n1-dcjs", "manual", "r3")
-		go func() {
-			for range 50 {
-				time.Sleep(15 * time.Millisecond)
-				j := &batchv1.Job{}
-				if err := fc.Get(context.Background(), client.ObjectKey{Namespace: "ops", Name: jobName}, j); err == nil {
-					j.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
-					_ = fc.Status().Update(context.Background(), j)
-					return
 				}
-			}
-		}()
+				if isDryRun && obj.GetName() == controller.BoundedResourceName(controller.MaxJobNameLength, "hourly-n2-dcjs", "manual", "r2") {
+					return errors.New("admission rejected n2")
+				}
+				if !isDryRun {
+					realCreates++
+				}
+				return cl.Create(ctx, obj, opts...)
+			},
+		}).Build()
 
-		var out bytes.Buffer
-		res, err := kube.Trigger(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonCronJobSet, Name: "hourly"}, "ops", kube.TriggerOptions{
-			RunID:        "r3",
-			Wait:         true,
-			Timeout:      2 * time.Second,
-			PollInterval: 15 * time.Millisecond,
-		}, &out, &bytes.Buffer{})
-		require.NoError(t, err)
-		require.Len(t, res.Jobs, 1)
-		assert.Equal(t, "r3", res.Jobs[0].Spec.Template.Labels[daemonjobctl.LabelManualRun])
-		assert.Contains(t, out.String(), "created (run-id=r3)")
-	})
+	_, err := kube.Trigger(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonCronJobSet, Name: "hourly"}, "ops", kube.TriggerOptions{RunID: "r2"}, &bytes.Buffer{}, &bytes.Buffer{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "admission rejected n2")
+	assert.Zero(t, realCreates)
+}
+
+func TestTriggerDaemonCronJobSetCreateWithWait(t *testing.T) {
+	dcjs := &daemonjobv1.DaemonCronJobSet{Name: "hourly", Namespace: "ops"}
+	cj1 := &batchv1.CronJob{
+		Name: "hourly-n1-dcjs", Namespace: "ops",
+		Labels: map[string]string{controller.DaemonJobLabelDaemonCronJobSetName: "hourly", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: "n1"},
+		Spec:   batchv1.CronJobSpec{Schedule: "0 * * * *"},
+	}
+	fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).WithStatusSubresource(&batchv1.Job{}).WithObjects(dcjs, cj1).Build()
+	jobName := controller.BoundedResourceName(controller.MaxJobNameLength, "hourly-n1-dcjs", "manual", "r3")
+	go func() {
+		for range 50 {
+			time.Sleep(15 * time.Millisecond)
+			j := &batchv1.Job{}
+			if err := fc.Get(context.Background(), client.ObjectKey{Namespace: "ops", Name: jobName}, j); err == nil {
+				j.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
+				_ = fc.Status().Update(context.Background(), j)
+				return
+			}
+		}
+	}()
+
+	var out bytes.Buffer
+	res, err := kube.Trigger(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonCronJobSet, Name: "hourly"}, "ops", kube.TriggerOptions{
+		RunID: "r3", Wait: true, Timeout: 2 * time.Second, PollInterval: 15 * time.Millisecond,
+	}, &out, &bytes.Buffer{})
+	require.NoError(t, err)
+	require.Len(t, res.Jobs, 1)
+	assert.Equal(t, "r3", res.Jobs[0].Spec.Template.Labels[daemonjobctl.LabelManualRun])
+	assert.Contains(t, out.String(), "created (run-id=r3)")
 }

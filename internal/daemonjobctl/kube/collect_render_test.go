@@ -40,16 +40,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
-func TestInspectDaemonJobAndDescribeTwoTier(t *testing.T) {
-	now := time.Now()
-	longNode := "ip-10-200-300-400.ap-northeast-1.compute.internal.very-long-suffix.example.com"
+func buildDaemonJobDescribeFixture(now time.Time, longNode string) []client.Object {
 	truncatedLabel := controller.BoundedLabelValue(longNode)
-
 	dj := &daemonjobv1.DaemonJob{
-		Name:              "sample",
-		Namespace:         "ops",
-		UID:               types.UID("dj-uid-1"),
-		Generation:        2,
+		Name: "sample", Namespace: "ops", UID: types.UID("dj-uid-1"), Generation: 2,
 		CreationTimestamp: metav1.NewTime(now.Add(-5 * time.Minute)),
 		Finalizers:        []string{"daemonjobs.daemonjob.berquerant.github.io/finalizer"},
 		Labels:            map[string]string{"team": "infra"},
@@ -57,13 +51,9 @@ func TestInspectDaemonJobAndDescribeTwoTier(t *testing.T) {
 		Spec: daemonjobv1.DaemonJobSpec{
 			NodeSelector: map[string]string{"role": "worker"},
 			JobTemplate: daemonjobv1.DaemonJobTemplateSpec{
-				Spec: batchv1.JobSpec{
-					Template: corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							Containers: []corev1.Container{{Name: "main", Image: "debian:trixie-slim"}},
-						},
-					},
-				},
+				Spec: batchv1.JobSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{
+					Containers: []corev1.Container{{Name: "main", Image: "debian:trixie-slim"}},
+				}}},
 			},
 		},
 		Status: daemonjobv1.DaemonJobStatus{
@@ -73,118 +63,63 @@ func TestInspectDaemonJobAndDescribeTwoTier(t *testing.T) {
 			},
 		},
 	}
-
 	sa := &corev1.ServiceAccount{
-		Name:      "sample-dj",
-		Namespace: "ops",
-		UID:       types.UID("sa-uid"),
-		Labels: map[string]string{
-			controller.DaemonJobLabelDaemonJobName: "sample",
-			controller.DaemonJobLabelRole:          controller.DaemonJobLabelRoleBroadcast,
-		},
+		Name: "sample-dj", Namespace: "ops", UID: types.UID("sa-uid"),
+		Labels: map[string]string{controller.DaemonJobLabelDaemonJobName: "sample", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleBroadcast},
 	}
 	rb := &rbacv1.RoleBinding{
-		Name:      "sample-dj",
-		Namespace: "ops",
-		UID:       types.UID("rb-uid"),
-		Labels: map[string]string{
-			controller.DaemonJobLabelDaemonJobName: "sample",
-			controller.DaemonJobLabelRole:          controller.DaemonJobLabelRoleBroadcast,
-		},
+		Name: "sample-dj", Namespace: "ops", UID: types.UID("rb-uid"),
+		Labels:  map[string]string{controller.DaemonJobLabelDaemonJobName: "sample", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleBroadcast},
 		RoleRef: rbacv1.RoleRef{Kind: "ClusterRole", Name: "daemonjob-broadcast-role", APIGroup: rbacv1.GroupName},
 	}
 	bJob := &batchv1.Job{
-		Name:              "sample-dj",
-		Namespace:         "ops",
-		UID:               types.UID("bjob-uid"),
+		Name: "sample-dj", Namespace: "ops", UID: types.UID("bjob-uid"),
 		CreationTimestamp: metav1.NewTime(now.Add(-4 * time.Minute)),
-		Labels: map[string]string{
-			controller.DaemonJobLabelDaemonJobName: "sample",
-			controller.DaemonJobLabelRole:          controller.DaemonJobLabelRoleBroadcast,
-		},
-		Status: batchv1.JobStatus{
-			Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}},
-		},
+		Labels:            map[string]string{controller.DaemonJobLabelDaemonJobName: "sample", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleBroadcast},
+		Status:            batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}},
 	}
 	okJob := &batchv1.Job{
-		Name:              "sample-dj-node-ok",
-		Namespace:         "ops",
-		UID:               types.UID("wjob-ok"),
+		Name: "sample-dj-node-ok", Namespace: "ops", UID: types.UID("wjob-ok"),
 		CreationTimestamp: metav1.NewTime(now.Add(-3 * time.Minute)),
-		Labels: map[string]string{
-			controller.DaemonJobLabelDaemonJobName: "sample",
-			controller.DaemonJobLabelRole:          controller.DaemonJobLabelRoleWorker,
-			controller.DaemonJobLabelNode:          "node-ok",
-		},
-		OwnerReferences: []metav1.OwnerReference{{Kind: "Job", Name: "sample-dj", UID: types.UID("bjob-uid")}},
-		Status: batchv1.JobStatus{
-			Succeeded:  1,
-			Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}},
-		},
+		Labels:            map[string]string{controller.DaemonJobLabelDaemonJobName: "sample", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: "node-ok"},
+		OwnerReferences:   []metav1.OwnerReference{{Kind: "Job", Name: "sample-dj", UID: types.UID("bjob-uid")}},
+		Status:            batchv1.JobStatus{Succeeded: 1, Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}},
 	}
 	failJob := &batchv1.Job{
-		Name:              "sample-dj-long",
-		Namespace:         "ops",
-		UID:               types.UID("wjob-fail"),
+		Name: "sample-dj-long", Namespace: "ops", UID: types.UID("wjob-fail"),
 		CreationTimestamp: metav1.NewTime(now.Add(-3 * time.Minute)),
-		Labels: map[string]string{
-			controller.DaemonJobLabelDaemonJobName: "sample",
-			controller.DaemonJobLabelRole:          controller.DaemonJobLabelRoleWorker,
-			controller.DaemonJobLabelNode:          truncatedLabel,
-		},
-		OwnerReferences: []metav1.OwnerReference{{Kind: "Job", Name: "sample-dj", UID: types.UID("bjob-uid")}},
-		Annotations:     map[string]string{"custom": "fail-meta"},
-		Spec: batchv1.JobSpec{
-			Template: corev1.PodTemplateSpec{
-				Spec: corev1.PodSpec{
-					Affinity: controller.ApplyNodePinAffinity(nil, longNode),
-				},
-			},
-		},
-		Status: batchv1.JobStatus{
-			Failed:     1,
-			Conditions: []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, Reason: "BackoffLimitExceeded", Message: "Job reached limit"}},
-		},
+		Labels:            map[string]string{controller.DaemonJobLabelDaemonJobName: "sample", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: truncatedLabel},
+		OwnerReferences:   []metav1.OwnerReference{{Kind: "Job", Name: "sample-dj", UID: types.UID("bjob-uid")}},
+		Annotations:       map[string]string{"custom": "fail-meta"},
+		Spec:              batchv1.JobSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{Affinity: controller.ApplyNodePinAffinity(nil, longNode)}}},
+		Status:            batchv1.JobStatus{Failed: 1, Conditions: []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, Reason: "BackoffLimitExceeded", Message: "Job reached limit"}}},
 	}
 	failPod := &corev1.Pod{
-		Name:      "sample-dj-long-pod",
-		Namespace: "ops",
-		UID:       types.UID("pod-fail"),
-		Labels: map[string]string{
-			controller.DaemonJobLabelDaemonJobName: "sample",
-			controller.DaemonJobLabelRole:          controller.DaemonJobLabelRoleWorker,
-			controller.DaemonJobLabelNode:          truncatedLabel,
-		},
+		Name: "sample-dj-long-pod", Namespace: "ops", UID: types.UID("pod-fail"),
+		Labels:          map[string]string{controller.DaemonJobLabelDaemonJobName: "sample", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: truncatedLabel},
 		OwnerReferences: []metav1.OwnerReference{{Kind: "Job", Name: "sample-dj-long", UID: types.UID("wjob-fail")}},
-		Spec: corev1.PodSpec{
-			NodeName:   longNode,
-			Containers: []corev1.Container{{Name: "main", Image: "debian:trixie-slim"}},
-		},
+		Spec:            corev1.PodSpec{NodeName: longNode, Containers: []corev1.Container{{Name: "main", Image: "debian:trixie-slim"}}},
 		Status: corev1.PodStatus{
-			Phase: corev1.PodFailed,
-			ContainerStatuses: []corev1.ContainerStatus{
-				{
-					Name: "main",
-					State: corev1.ContainerState{
-						Terminated: &corev1.ContainerStateTerminated{ExitCode: 2, Message: "disk full"},
-					},
-				},
-			},
+			Phase:             corev1.PodFailed,
+			ContainerStatuses: []corev1.ContainerStatus{{Name: "main", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 2, Message: "disk full"}}}},
 		},
 	}
 	ev := &corev1.Event{
 		Name: "ev-1", Namespace: "ops",
 		InvolvedObject: corev1.ObjectReference{Kind: "Pod", Name: "sample-dj-long-pod", UID: types.UID("pod-fail")},
-		Type:           "Warning",
-		Reason:         "Failed",
-		Message:        "container exited with code 2",
-		LastTimestamp:  metav1.NewTime(now.Add(-1 * time.Minute)),
+		Type:           "Warning", Reason: "Failed", Message: "container exited with code 2",
+		LastTimestamp: metav1.NewTime(now.Add(-1 * time.Minute)),
 	}
+	return []client.Object{dj, sa, rb, bJob, okJob, failJob, failPod, ev}
+}
 
-	// Simulate 403 Forbidden on ClusterRoleBinding and Node list.
+func TestInspectDaemonJobAndDescribeTwoTier(t *testing.T) {
+	now := time.Now()
+	longNode := "ip-10-200-300-400.ap-northeast-1.compute.internal.very-long-suffix.example.com"
+
 	fc := fake.NewClientBuilder().
 		WithScheme(kube.NewScheme()).
-		WithObjects(dj, sa, rb, bJob, okJob, failJob, failPod, ev).
+		WithObjects(buildDaemonJobDescribeFixture(now, longNode)...).
 		WithInterceptorFuncs(interceptor.Funcs{
 			List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
 				switch list.(type) {
@@ -199,8 +134,7 @@ func TestInspectDaemonJobAndDescribeTwoTier(t *testing.T) {
 		Build()
 
 	item, err := kube.Inspect(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonJob, Name: "sample"}, "ops", kube.CollectOptions{
-		IncludeEvents: true,
-		IncludeNodes:  true,
+		IncludeEvents: true, IncludeNodes: true,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, kube.AccessForbidden, item.RBAC.ClusterRoleBindingAccess)
@@ -209,7 +143,6 @@ func TestInspectDaemonJobAndDescribeTwoTier(t *testing.T) {
 	assert.Equal(t, "disk full", item.TerminationLogs[0].Message)
 	assert.Len(t, item.Events, 1)
 
-	// Verify truncated >63-char node name was restored cleanly.
 	var foundLong bool
 	for _, w := range item.Runs[0].Workers {
 		if w.NodeName == longNode {
@@ -220,7 +153,11 @@ func TestInspectDaemonJobAndDescribeTwoTier(t *testing.T) {
 	}
 	assert.True(t, foundLong)
 
-	// Tier 1 describe: failing worker expanded, healthy worker NOT expanded.
+	assertDescribeAndRenderOutputs(t, item, longNode, now)
+}
+
+func assertDescribeAndRenderOutputs(t *testing.T, item *kube.ResourceInspection, longNode string, now time.Time) {
+	t.Helper()
 	var descBuf bytes.Buffer
 	require.NoError(t, kube.RenderDescribe(&descBuf, item, kube.DescribeOptions{}, now))
 	desc := descBuf.String()
@@ -231,12 +168,10 @@ func TestInspectDaemonJobAndDescribeTwoTier(t *testing.T) {
 	assert.Contains(t, desc, "NodeLabelTruncated: true")
 	assert.NotContains(t, desc, "Job/sample-dj-node-ok (node: node-ok")
 
-	// Tier 2 describe (--verbose): healthy worker expanded too.
 	descBuf.Reset()
 	require.NoError(t, kube.RenderDescribe(&descBuf, item, kube.DescribeOptions{Verbose: true}, now))
 	assert.Contains(t, descBuf.String(), "Job/sample-dj-node-ok (node: node-ok")
 
-	// Tree output with --show-rbac.
 	var treeBuf bytes.Buffer
 	require.NoError(t, kube.RenderTree(&treeBuf, []*kube.ResourceInspection{item}, kube.TreeOptions{ShowRBAC: true}, now))
 	tree := treeBuf.String()
@@ -244,7 +179,6 @@ func TestInspectDaemonJobAndDescribeTwoTier(t *testing.T) {
 	assert.Contains(t, tree, longNode)
 	assert.Contains(t, tree, "label-truncated")
 
-	// JSON output round-trips cleanly.
 	var jsonBuf bytes.Buffer
 	require.NoError(t, kube.RenderJSON(&jsonBuf, item))
 	var decoded kube.ResourceInspection
@@ -256,70 +190,32 @@ func TestInspectDaemonCronJobOwnerRefCorrelation(t *testing.T) {
 	now := time.Now()
 	dcj := &daemonjobv1.DaemonCronJob{
 		Name: "nightly", Namespace: "ops", UID: types.UID("dcj-uid"),
-		Spec: daemonjobv1.DaemonCronJobSpec{
-			CronJobTemplate: daemonjobv1.DaemonCronJobTemplateSpec{
-				Spec: batchv1.CronJobSpec{Schedule: "0 0 * * *"},
-			},
-		},
+		Spec: daemonjobv1.DaemonCronJobSpec{CronJobTemplate: daemonjobv1.DaemonCronJobTemplateSpec{Spec: batchv1.CronJobSpec{Schedule: "0 0 * * *"}}},
 	}
 	bRun1 := &batchv1.Job{
-		Name:              "nightly-run-old",
-		Namespace:         "ops",
-		UID:               types.UID("b-old"),
-		CreationTimestamp: metav1.NewTime(now.Add(-2 * time.Hour)),
-		Labels: map[string]string{
-			controller.DaemonJobLabelDaemonCronJobName: "nightly",
-			controller.DaemonJobLabelRole:              controller.DaemonJobLabelRoleBroadcast,
-		},
+		Name: "nightly-run-old", Namespace: "ops", UID: types.UID("b-old"), CreationTimestamp: metav1.NewTime(now.Add(-2 * time.Hour)),
+		Labels: map[string]string{controller.DaemonJobLabelDaemonCronJobName: "nightly", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleBroadcast},
 	}
 	bRun2 := &batchv1.Job{
-		Name:              "nightly-run-new",
-		Namespace:         "ops",
-		UID:               types.UID("b-new"),
-		CreationTimestamp: metav1.NewTime(now.Add(-10 * time.Minute)),
-		Labels: map[string]string{
-			controller.DaemonJobLabelDaemonCronJobName: "nightly",
-			controller.DaemonJobLabelRole:              controller.DaemonJobLabelRoleBroadcast,
-		},
+		Name: "nightly-run-new", Namespace: "ops", UID: types.UID("b-new"), CreationTimestamp: metav1.NewTime(now.Add(-10 * time.Minute)),
+		Labels: map[string]string{controller.DaemonJobLabelDaemonCronJobName: "nightly", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleBroadcast},
 	}
 	wOld := &batchv1.Job{
-		Name:      "w-old",
-		Namespace: "ops",
-		UID:       types.UID("w-old"),
-		Labels: map[string]string{
-			controller.DaemonJobLabelDaemonCronJobName: "nightly",
-			controller.DaemonJobLabelRole:              controller.DaemonJobLabelRoleWorker,
-			controller.DaemonJobLabelNode:              "n1",
-		},
+		Name: "w-old", Namespace: "ops", UID: types.UID("w-old"),
+		Labels:          map[string]string{controller.DaemonJobLabelDaemonCronJobName: "nightly", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: "n1"},
 		OwnerReferences: []metav1.OwnerReference{{Kind: "Job", Name: "nightly-run-old", UID: types.UID("b-old")}},
 	}
 	wNew := &batchv1.Job{
-		Name:      "w-new",
-		Namespace: "ops",
-		UID:       types.UID("w-new"),
-		Labels: map[string]string{
-			controller.DaemonJobLabelDaemonCronJobName: "nightly",
-			controller.DaemonJobLabelRole:              controller.DaemonJobLabelRoleWorker,
-			controller.DaemonJobLabelNode:              "n1",
-		},
+		Name: "w-new", Namespace: "ops", UID: types.UID("w-new"),
+		Labels:          map[string]string{controller.DaemonJobLabelDaemonCronJobName: "nightly", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: "n1"},
 		OwnerReferences: []metav1.OwnerReference{{Kind: "Job", Name: "nightly-run-new", UID: types.UID("b-new")}},
 	}
 	wOrphan := &batchv1.Job{
-		Name:      "w-orphan",
-		Namespace: "ops",
-		UID:       types.UID("w-orphan"),
-		Labels: map[string]string{
-			controller.DaemonJobLabelDaemonCronJobName: "nightly",
-			controller.DaemonJobLabelRole:              controller.DaemonJobLabelRoleWorker,
-			controller.DaemonJobLabelNode:              "n2",
-		},
+		Name: "w-orphan", Namespace: "ops", UID: types.UID("w-orphan"),
+		Labels: map[string]string{controller.DaemonJobLabelDaemonCronJobName: "nightly", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: "n2"},
 	}
 
-	fc := fake.NewClientBuilder().
-		WithScheme(kube.NewScheme()).
-		WithObjects(dcj, bRun1, bRun2, wOld, wNew, wOrphan).
-		Build()
-
+	fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).WithObjects(dcj, bRun1, bRun2, wOld, wNew, wOrphan).Build()
 	item, err := kube.Inspect(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonCronJob, Name: "nightly"}, "ops", kube.CollectOptions{})
 	require.NoError(t, err)
 	require.Len(t, item.Runs, 2)
@@ -342,37 +238,18 @@ func TestInspectDaemonCronJobOwnerRefCorrelation(t *testing.T) {
 func TestInspectDaemonCronJobSetManualRuns(t *testing.T) {
 	dcjs := &daemonjobv1.DaemonCronJobSet{
 		Name: "hourly", Namespace: "ops", UID: types.UID("dcjs-uid"),
-		Spec: daemonjobv1.DaemonCronJobSetSpec{
-			CronJobTemplate: daemonjobv1.DaemonCronJobSetTemplateSpec{
-				Spec: batchv1.CronJobSpec{Schedule: "0 * * * *"},
-			},
-		},
+		Spec:   daemonjobv1.DaemonCronJobSetSpec{CronJobTemplate: daemonjobv1.DaemonCronJobSetTemplateSpec{Spec: batchv1.CronJobSpec{Schedule: "0 * * * *"}}},
 		Status: daemonjobv1.DaemonCronJobSetStatus{Desired: 1, Available: 1},
 	}
 	cj := &batchv1.CronJob{
-		Name:      "hourly-n1-dcjs",
-		Namespace: "ops",
-		UID:       types.UID("cj-n1"),
-		Labels: map[string]string{
-			controller.DaemonJobLabelDaemonCronJobSetName: "hourly",
-			controller.DaemonJobLabelRole:                 controller.DaemonJobLabelRoleWorker,
-			controller.DaemonJobLabelNode:                 "n1",
-		},
-		Spec: batchv1.CronJobSpec{Schedule: "0 * * * *"},
+		Name: "hourly-n1-dcjs", Namespace: "ops", UID: types.UID("cj-n1"),
+		Labels: map[string]string{controller.DaemonJobLabelDaemonCronJobSetName: "hourly", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: "n1"},
+		Spec:   batchv1.CronJobSpec{Schedule: "0 * * * *"},
 	}
 	manualJob := &batchv1.Job{
-		Name:      "hourly-n1-dcjs-manual-r1",
-		Namespace: "ops",
-		UID:       types.UID("mj-1"),
-		Labels: map[string]string{
-			controller.DaemonJobLabelDaemonCronJobSetName: "hourly",
-			controller.DaemonJobLabelRole:                 controller.DaemonJobLabelRoleWorker,
-			controller.DaemonJobLabelNode:                 "n1",
-			daemonjobctl.LabelManualRun:                   "r1",
-		},
-		Annotations: map[string]string{
-			daemonjobctl.AnnotationCronJobInstantiate: daemonjobctl.InstantiateManual,
-		},
+		Name: "hourly-n1-dcjs-manual-r1", Namespace: "ops", UID: types.UID("mj-1"),
+		Labels:      map[string]string{controller.DaemonJobLabelDaemonCronJobSetName: "hourly", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: "n1", daemonjobctl.LabelManualRun: "r1"},
+		Annotations: map[string]string{daemonjobctl.AnnotationCronJobInstantiate: daemonjobctl.InstantiateManual},
 	}
 
 	fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).WithObjects(dcjs, cj, manualJob).Build()

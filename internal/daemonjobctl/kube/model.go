@@ -99,7 +99,7 @@ type ConditionSummary struct {
 	ObservedGeneration int64       `json:"observedGeneration,omitempty"`
 	Reason             string      `json:"reason,omitempty"`
 	Message            string      `json:"message,omitempty"`
-	LastTransitionTime metav1.Time `json:"lastTransitionTime,omitempty"`
+	LastTransitionTime metav1.Time `json:"lastTransitionTime,omitzero"`
 }
 
 // StatusSummary captures high-level CR status across all three CRDs.

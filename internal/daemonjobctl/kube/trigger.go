@@ -36,6 +36,12 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
+const (
+	dryRunNone   = "none"
+	dryRunClient = "client"
+	dryRunServer = "server"
+)
+
 // TriggerOptions configures manual Job creation from DaemonCronJob or DaemonCronJobSet CronJobs.
 type TriggerOptions struct {
 	Nodes        []string
@@ -66,100 +72,107 @@ func GenerateRunID(now time.Time) string {
 // Trigger creates manual Jobs from the CronJob(s) managed by a DaemonCronJob or DaemonCronJobSet.
 // No OwnerReferences are attached to the created Jobs (matching `kubectl create job --from=cronjob`).
 func Trigger(ctx context.Context, c client.Client, ref ResourceRef, namespace string, opts TriggerOptions, out, errOut io.Writer) (*TriggerResult, error) {
-	if ref.Kind == KindDaemonJob {
-		return nil, fmt.Errorf("trigger is only supported for DaemonCronJob and DaemonCronJobSet (DaemonJob is already one-shot)")
+	dryRun, runID, err := validateTriggerOptions(ref.Kind, opts)
+	if err != nil {
+		return nil, err
 	}
-	if ref.Kind == KindDaemonCronJob && len(opts.Nodes) > 0 {
-		return nil, fmt.Errorf("--node is not supported for DaemonCronJob trigger (broadcast Jobs always fan out to all matching nodes)")
+	jobs, err := buildTriggerJobs(ctx, c, ref, namespace, runID, opts.Nodes)
+	if err != nil {
+		return nil, err
 	}
+	res := &TriggerResult{RunID: runID, Jobs: jobs, DryRun: dryRun}
+	if dryRun == dryRunClient {
+		return res, writeTriggerClientYAML(out, jobs)
+	}
+	if err := applyTriggerJobs(ctx, c, jobs, runID, dryRun, out); err != nil {
+		return nil, err
+	}
+	if dryRun == dryRunNone && opts.Wait {
+		if err := Wait(ctx, c, ref, namespace, WaitOptions{
+			For: WaitForComplete, Run: runID, Nodes: opts.Nodes,
+			FailFast: opts.FailFast, Timeout: opts.Timeout, PollInterval: opts.PollInterval,
+		}, errOut); err != nil {
+			return res, err
+		}
+	}
+	return res, nil
+}
 
+func validateTriggerOptions(kind ResourceKind, opts TriggerOptions) (string, string, error) {
+	if kind == KindDaemonJob {
+		return "", "", fmt.Errorf("trigger is only supported for DaemonCronJob and DaemonCronJobSet (DaemonJob is already one-shot)")
+	}
+	if kind == KindDaemonCronJob && len(opts.Nodes) > 0 {
+		return "", "", fmt.Errorf("--node is not supported for DaemonCronJob trigger (broadcast Jobs always fan out to all matching nodes)")
+	}
 	dryRun := strings.ToLower(strings.TrimSpace(opts.DryRun))
 	if dryRun == "" {
-		dryRun = "none"
+		dryRun = dryRunNone
 	}
 	switch dryRun {
-	case "none", "client", "server":
+	case dryRunNone, dryRunClient, dryRunServer:
 	default:
-		return nil, fmt.Errorf("invalid --dry-run value %q (supported: none, client, server)", opts.DryRun)
+		return "", "", fmt.Errorf("invalid --dry-run value %q (supported: none, client, server)", opts.DryRun)
 	}
-
 	runID := strings.TrimSpace(opts.RunID)
 	if runID == "" {
 		runID = GenerateRunID(time.Now())
 	} else if errs := validation.IsDNS1123Label(runID); len(errs) > 0 {
-		return nil, fmt.Errorf("invalid --run-id %q (must be a valid DNS-1123 label): %s", runID, strings.Join(errs, "; "))
+		return "", "", fmt.Errorf("invalid --run-id %q (must be a valid DNS-1123 label): %s", runID, strings.Join(errs, "; "))
 	}
+	return dryRun, runID, nil
+}
 
-	var (
-		jobs []*batchv1.Job
-		err  error
-	)
+func buildTriggerJobs(ctx context.Context, c client.Client, ref ResourceRef, namespace, runID string, nodes []string) ([]*batchv1.Job, error) {
 	switch ref.Kind {
 	case KindDaemonCronJob:
-		jobs, err = buildDaemonCronJobManualJobs(ctx, c, ref.Name, namespace, runID)
+		return buildDaemonCronJobManualJobs(ctx, c, ref.Name, namespace, runID)
 	case KindDaemonCronJobSet:
-		jobs, err = buildDaemonCronJobSetManualJobs(ctx, c, ref.Name, namespace, runID, opts.Nodes)
+		return buildDaemonCronJobSetManualJobs(ctx, c, ref.Name, namespace, runID, nodes)
 	default:
 		return nil, fmt.Errorf("unsupported resource kind %q", ref.Kind)
 	}
-	if err != nil {
-		return nil, err
-	}
+}
 
-	res := &TriggerResult{RunID: runID, Jobs: jobs, DryRun: dryRun}
-	if dryRun == "client" {
-		for i, j := range jobs {
-			if i > 0 {
-				if _, err := fmt.Fprintln(out, "---"); err != nil {
-					return nil, err
-				}
-			}
-			b, err := yaml.Marshal(j)
-			if err != nil {
-				return nil, fmt.Errorf("marshal job %s: %w", j.Name, err)
-			}
-			if _, err := out.Write(b); err != nil {
-				return nil, err
+func writeTriggerClientYAML(out io.Writer, jobs []*batchv1.Job) error {
+	for i, j := range jobs {
+		if i > 0 {
+			if _, err := fmt.Fprintln(out, "---"); err != nil {
+				return err
 			}
 		}
-		return res, nil
+		b, err := yaml.Marshal(j)
+		if err != nil {
+			return fmt.Errorf("marshal job %s: %w", j.Name, err)
+		}
+		if _, err := out.Write(b); err != nil {
+			return err
+		}
 	}
+	return nil
+}
 
+func applyTriggerJobs(ctx context.Context, c client.Client, jobs []*batchv1.Job, runID, dryRun string, out io.Writer) error {
 	// Stage 1: Validate every Job with server-side dry-run before creating any Job.
 	for _, j := range jobs {
-		dryJob := j.DeepCopy()
-		if err := c.Create(ctx, dryJob, client.DryRunAll); err != nil {
-			return nil, fmt.Errorf("server-side dry-run failed for job %s/%s: %w", j.Namespace, j.Name, err)
+		if err := c.Create(ctx, j.DeepCopy(), client.DryRunAll); err != nil {
+			return fmt.Errorf("server-side dry-run failed for job %s/%s: %w", j.Namespace, j.Name, err)
 		}
 	}
 	if dryRun == "server" {
 		for _, j := range jobs {
 			_, _ = fmt.Fprintf(out, "job.batch/%s validated (run-id=%s, server dry run)\n", j.Name, runID)
 		}
-		return res, nil
+		return nil
 	}
-
 	// Stage 2: Create all validated Jobs.
 	for _, j := range jobs {
 		if err := c.Create(ctx, j); err != nil {
-			return nil, fmt.Errorf("create job %s/%s: %w", j.Namespace, j.Name, err)
+			return fmt.Errorf("create job %s/%s: %w", j.Namespace, j.Name, err)
 		}
 		_, _ = fmt.Fprintf(out, "job.batch/%s created (run-id=%s)\n", j.Name, runID)
 	}
-
-	if opts.Wait {
-		if err := Wait(ctx, c, ref, namespace, WaitOptions{
-			For:          WaitForComplete,
-			Run:          runID,
-			Nodes:        opts.Nodes,
-			FailFast:     opts.FailFast,
-			Timeout:      opts.Timeout,
-			PollInterval: opts.PollInterval,
-		}, errOut); err != nil {
-			return res, err
-		}
-	}
-	return res, nil
+	return nil
 }
 
 func buildDaemonCronJobManualJobs(ctx context.Context, c client.Client, name, namespace, runID string) ([]*batchv1.Job, error) {

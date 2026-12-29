@@ -23,20 +23,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newGetCmd(opts Options, streams IOStreams) *cobra.Command {
-	var (
-		conn          kube.ConnectionOptions
-		allNamespaces bool
-		output        string
-		selector      string
-		runSelector   string
-		showRBAC      bool
-	)
-
-	cmd := &cobra.Command{
-		Use:   "get <kind> [name]",
-		Short: "List or inspect daemonjob Custom Resources and their child relationship tree",
-		Long: `Connect to a Kubernetes cluster and display summary tables or relationship trees
+const getLongHelp = `Connect to a Kubernetes cluster and display summary tables or relationship trees
 for DaemonJob, DaemonCronJob, or DaemonCronJobSet resources (read-only).
 
 Inputs:
@@ -76,8 +63,9 @@ Outputs:
 
 Exit Codes:
   0  Output rendered successfully (including empty list results).
-  1  Invalid arguments/flags, kubeconfig error, resource not found, or API failure.`,
-		Example: `  # List DaemonJobs in the current namespace
+  1  Invalid arguments/flags, kubeconfig error, resource not found, or API failure.`
+
+const getExamples = `  # List DaemonJobs in the current namespace
   daemonjobctl get dj
 
   # List DaemonCronJobSets across all namespaces with wide columns
@@ -87,8 +75,23 @@ Exit Codes:
   daemonjobctl get dcj/nightly -o tree --show-rbac --run all
 
   # Export structured view model as JSON for jq
-  daemonjobctl get dj/sample -o json`,
-		Args: cobra.RangeArgs(1, 2),
+  daemonjobctl get dj/sample -o json`
+
+func newGetCmd(opts Options, streams IOStreams) *cobra.Command {
+	var (
+		conn          kube.ConnectionOptions
+		allNamespaces bool
+		output        string
+		selector      string
+		runSelector   string
+		showRBAC      bool
+	)
+	cmd := &cobra.Command{
+		Use:     "get <kind> [name]",
+		Short:   "List or inspect daemonjob Custom Resources and their child relationship tree",
+		Long:    getLongHelp,
+		Example: getExamples,
+		Args:    cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ref, err := kube.ParseResourceArgs(args, false)
 			if err != nil {
@@ -100,49 +103,25 @@ Exit Codes:
 			default:
 				return fmt.Errorf("unsupported output format %q (supported: table, wide, tree, json, yaml)", output)
 			}
-
 			clients, err := opts.ClientFactory(conn)
 			if err != nil {
 				return err
 			}
-			ctx := cmd.Context()
-			collectOpts := kube.CollectOptions{IncludeEvents: false, IncludeNodes: false}
-
+			collectOpts := kube.CollectOptions{}
 			var items []*kube.ResourceInspection
 			if ref.Name != "" {
-				item, err := kube.Inspect(ctx, clients.Client, ref, clients.DefaultNamespace, collectOpts)
+				item, err := kube.Inspect(cmd.Context(), clients.Client, ref, clients.DefaultNamespace, collectOpts)
 				if err != nil {
 					return err
 				}
 				items = []*kube.ResourceInspection{item}
 			} else {
-				items, err = kube.InspectList(ctx, clients.Client, ref.Kind, clients.DefaultNamespace, allNamespaces, selector, collectOpts)
+				items, err = kube.InspectList(cmd.Context(), clients.Client, ref.Kind, clients.DefaultNamespace, allNamespaces, selector, collectOpts)
 				if err != nil {
 					return err
 				}
 			}
-
-			now := time.Now()
-			switch format {
-			case "table":
-				return kube.RenderTable(streams.Out, ref.Kind, items, allNamespaces, false, now)
-			case "wide":
-				return kube.RenderTable(streams.Out, ref.Kind, items, allNamespaces, true, now)
-			case "tree":
-				return kube.RenderTree(streams.Out, items, kube.TreeOptions{Run: runSelector, ShowRBAC: showRBAC}, now)
-			case formatJSON:
-				if ref.Name != "" {
-					return kube.RenderJSON(streams.Out, items[0])
-				}
-				return kube.RenderJSON(streams.Out, items)
-			case formatYAML:
-				if ref.Name != "" {
-					return kube.RenderYAML(streams.Out, items[0])
-				}
-				return kube.RenderYAML(streams.Out, items)
-			default:
-				return fmt.Errorf("unsupported output format %q", output)
-			}
+			return writeGetOutput(streams, ref, items, format, allNamespaces, kube.TreeOptions{Run: runSelector, ShowRBAC: showRBAC})
 		},
 	}
 
@@ -154,4 +133,28 @@ Exit Codes:
 	fs.StringVar(&runSelector, "run", "latest", "Run selection for -o tree: latest | all | <run-id>")
 	fs.BoolVar(&showRBAC, "show-rbac", false, "Include SA, RoleBinding, and ClusterRoleBinding in -o tree output")
 	return cmd
+}
+
+func writeGetOutput(streams IOStreams, ref kube.ResourceRef, items []*kube.ResourceInspection, format string, allNamespaces bool, treeOpts kube.TreeOptions) error {
+	now := time.Now()
+	switch format {
+	case "table":
+		return kube.RenderTable(streams.Out, ref.Kind, items, allNamespaces, false, now)
+	case "wide":
+		return kube.RenderTable(streams.Out, ref.Kind, items, allNamespaces, true, now)
+	case "tree":
+		return kube.RenderTree(streams.Out, items, treeOpts, now)
+	case formatJSON:
+		if ref.Name != "" {
+			return kube.RenderJSON(streams.Out, items[0])
+		}
+		return kube.RenderJSON(streams.Out, items)
+	case formatYAML:
+		if ref.Name != "" {
+			return kube.RenderYAML(streams.Out, items[0])
+		}
+		return kube.RenderYAML(streams.Out, items)
+	default:
+		return fmt.Errorf("unsupported output format %q", format)
+	}
 }

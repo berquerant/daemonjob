@@ -22,21 +22,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newTriggerCmd(opts Options, streams IOStreams) *cobra.Command {
-	var (
-		conn     kube.ConnectionOptions
-		nodes    string
-		runID    string
-		dryRun   string
-		waitFlag bool
-		timeout  time.Duration
-		failFast bool
-	)
-
-	cmd := &cobra.Command{
-		Use:   "trigger <daemoncronjob|daemoncronjobset> <name>",
-		Short: "Manually create Jobs from a DaemonCronJob or DaemonCronJobSet CronJob template",
-		Long: `Connect to a Kubernetes cluster and manually instantiate Jobs from the CronJob(s)
+const triggerLongHelp = `Connect to a Kubernetes cluster and manually instantiate Jobs from the CronJob(s)
 managed by a DaemonCronJob or DaemonCronJobSet.
 
 This is the only daemonjobctl command that writes to the cluster. It never modifies
@@ -83,16 +69,33 @@ Outputs:
 
 Exit Codes:
   0  Jobs validated/created successfully (and completed if --wait is set).
-  1  Invalid arguments/flags, missing CronJobs, dry-run/API failure, or --wait failure/timeout.`,
-		Example: `  # Trigger a DaemonCronJob immediately and wait for all workers to finish
+  1  Invalid arguments/flags, missing CronJobs, dry-run/API failure, or --wait failure/timeout.`
+
+const triggerExamples = `  # Trigger a DaemonCronJob immediately and wait for all workers to finish
   daemonjobctl trigger dcj nightly --wait
 
   # Preview manual Jobs for specific nodes of a DaemonCronJobSet without creating them
   daemonjobctl trigger dcjs/hourly --node node-1,node-2 --dry-run client
 
   # Validate on the server using an explicit run ID
-  daemonjobctl trigger dcjs hourly --run-id hotfix-01 --dry-run server`,
-		Args: cobra.RangeArgs(1, 2),
+  daemonjobctl trigger dcjs hourly --run-id hotfix-01 --dry-run server`
+
+func newTriggerCmd(opts Options, streams IOStreams) *cobra.Command {
+	var (
+		conn     kube.ConnectionOptions
+		nodes    string
+		runID    string
+		dryRun   string
+		waitFlag bool
+		timeout  time.Duration
+		failFast bool
+	)
+	cmd := &cobra.Command{
+		Use:     "trigger <daemoncronjob|daemoncronjobset> <name>",
+		Short:   "Manually create Jobs from a DaemonCronJob or DaemonCronJobSet CronJob template",
+		Long:    triggerLongHelp,
+		Example: triggerExamples,
+		Args:    cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ref, err := kube.ParseResourceArgs(args, true)
 			if err != nil {
@@ -103,12 +106,8 @@ Exit Codes:
 				return err
 			}
 			_, err = kube.Trigger(cmd.Context(), clients.Client, ref, clients.DefaultNamespace, kube.TriggerOptions{
-				Nodes:    splitCommaValues(nodes),
-				RunID:    strings.TrimSpace(runID),
-				DryRun:   dryRun,
-				Wait:     waitFlag,
-				Timeout:  timeout,
-				FailFast: failFast,
+				Nodes: splitCommaValues(nodes), RunID: strings.TrimSpace(runID),
+				DryRun: dryRun, Wait: waitFlag, Timeout: timeout, FailFast: failFast,
 			}, streams.Out, streams.ErrOut)
 			return err
 		},

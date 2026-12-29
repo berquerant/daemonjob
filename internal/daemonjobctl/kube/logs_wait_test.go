@@ -198,71 +198,67 @@ func TestStreamLogsFollowWaitsForPodAndAbortsOnBroadcastFailure(t *testing.T) {
 	})
 }
 
-func TestWaitScenarios(t *testing.T) {
-	t.Run("DaemonJob fail-fast on Degraded", func(t *testing.T) {
-		dj := &daemonjobv1.DaemonJob{
-			Name: "faildj", Namespace: "ops", Generation: 3,
-			Status: daemonjobv1.DaemonJobStatus{
-				Conditions: []metav1.Condition{
-					{Type: daemonjobv1.TypeDaemonJobDegraded, Status: metav1.ConditionTrue, ObservedGeneration: 3, Reason: "Failed", Message: "node-1 failed"},
-				},
+func TestWaitDaemonJobFailFast(t *testing.T) {
+	dj := &daemonjobv1.DaemonJob{
+		Name: "faildj", Namespace: "ops", Generation: 3,
+		Status: daemonjobv1.DaemonJobStatus{
+			Conditions: []metav1.Condition{
+				{Type: daemonjobv1.TypeDaemonJobDegraded, Status: metav1.ConditionTrue, ObservedGeneration: 3, Reason: "Failed", Message: "node-1 failed"},
 			},
-		}
-		fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).WithObjects(dj).Build()
-		err := kube.Wait(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonJob, Name: "faildj"}, "ops", kube.WaitOptions{
-			FailFast:     true,
-			Timeout:      1 * time.Second,
-			PollInterval: 10 * time.Millisecond,
-		}, &bytes.Buffer{})
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "Degraded")
-	})
+		},
+	}
+	fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).WithObjects(dj).Build()
+	err := kube.Wait(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonJob, Name: "faildj"}, "ops", kube.WaitOptions{
+		FailFast: true, Timeout: 1 * time.Second, PollInterval: 10 * time.Millisecond,
+	}, &bytes.Buffer{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Degraded")
+}
 
-	t.Run("DaemonJob fail-fast=false waits for all workers", func(t *testing.T) {
-		dj := &daemonjobv1.DaemonJob{Name: "allw", Namespace: "ops", UID: types.UID("dj-a"), Generation: 1}
-		bj := &batchv1.Job{
-			Name: "allw-dj", Namespace: "ops", UID: types.UID("bj-a"),
-			Labels: map[string]string{controller.DaemonJobLabelDaemonJobName: "allw", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleBroadcast},
-			Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}},
+func TestWaitDaemonJobWaitAllWorkers(t *testing.T) {
+	dj := &daemonjobv1.DaemonJob{Name: "allw", Namespace: "ops", UID: types.UID("dj-a"), Generation: 1}
+	bj := &batchv1.Job{
+		Name: "allw-dj", Namespace: "ops", UID: types.UID("bj-a"),
+		Labels: map[string]string{controller.DaemonJobLabelDaemonJobName: "allw", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleBroadcast},
+		Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}},
+	}
+	w1 := &batchv1.Job{
+		Name: "allw-dj-n1", Namespace: "ops", UID: types.UID("w1"),
+		Labels:          map[string]string{controller.DaemonJobLabelDaemonJobName: "allw", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: "n1"},
+		OwnerReferences: []metav1.OwnerReference{{Kind: "Job", Name: "allw-dj", UID: types.UID("bj-a")}},
+		Status:          batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, Reason: "Failed", Message: "n1 err"}}},
+	}
+	w2 := &batchv1.Job{
+		Name: "allw-dj-n2", Namespace: "ops", UID: types.UID("w2"),
+		Labels:          map[string]string{controller.DaemonJobLabelDaemonJobName: "allw", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: "n2"},
+		OwnerReferences: []metav1.OwnerReference{{Kind: "Job", Name: "allw-dj", UID: types.UID("bj-a")}},
+		Status:          batchv1.JobStatus{Active: 1},
+	}
+	fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).WithStatusSubresource(&batchv1.Job{}).WithObjects(dj, bj, w1, w2).Build()
+	errCh := make(chan error, 1)
+	go func() {
+		time.Sleep(40 * time.Millisecond)
+		updated := &batchv1.Job{}
+		if err := fc.Get(context.Background(), types.NamespacedName{Namespace: "ops", Name: "allw-dj-n2"}, updated); err != nil {
+			errCh <- err
+			return
 		}
-		w1 := &batchv1.Job{
-			Name: "allw-dj-n1", Namespace: "ops", UID: types.UID("w1"),
-			Labels:          map[string]string{controller.DaemonJobLabelDaemonJobName: "allw", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: "n1"},
-			OwnerReferences: []metav1.OwnerReference{{Kind: "Job", Name: "allw-dj", UID: types.UID("bj-a")}},
-			Status:          batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, Reason: "Failed", Message: "n1 err"}}},
-		}
-		w2 := &batchv1.Job{
-			Name: "allw-dj-n2", Namespace: "ops", UID: types.UID("w2"),
-			Labels:          map[string]string{controller.DaemonJobLabelDaemonJobName: "allw", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker, controller.DaemonJobLabelNode: "n2"},
-			OwnerReferences: []metav1.OwnerReference{{Kind: "Job", Name: "allw-dj", UID: types.UID("bj-a")}},
-			Status:          batchv1.JobStatus{Active: 1},
-		}
-		fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).WithStatusSubresource(&batchv1.Job{}).WithObjects(dj, bj, w1, w2).Build()
-		errCh := make(chan error, 1)
-		go func() {
-			time.Sleep(40 * time.Millisecond)
-			updated := &batchv1.Job{}
-			if err := fc.Get(context.Background(), types.NamespacedName{Namespace: "ops", Name: "allw-dj-n2"}, updated); err != nil {
-				errCh <- err
-				return
-			}
-			updated.Status.Active = 0
-			updated.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
-			errCh <- fc.Status().Update(context.Background(), updated)
-		}()
+		updated.Status.Active = 0
+		updated.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
+		errCh <- fc.Status().Update(context.Background(), updated)
+	}()
 
-		start := time.Now()
-		err := kube.Wait(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonJob, Name: "allw"}, "ops", kube.WaitOptions{
-			FailFast:     false,
-			Timeout:      2 * time.Second,
-			PollInterval: 15 * time.Millisecond,
-		}, &bytes.Buffer{})
-		require.NoError(t, <-errCh)
-		require.Error(t, err)
-		assert.GreaterOrEqual(t, time.Since(start), 35*time.Millisecond)
-		assert.Contains(t, err.Error(), "allw-dj-n1")
-	})
+	start := time.Now()
+	err := kube.Wait(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonJob, Name: "allw"}, "ops", kube.WaitOptions{
+		FailFast: false, Timeout: 2 * time.Second, PollInterval: 15 * time.Millisecond,
+	}, &bytes.Buffer{})
+	require.NoError(t, <-errCh)
+	require.Error(t, err)
+	assert.GreaterOrEqual(t, time.Since(start), 35*time.Millisecond)
+	assert.Contains(t, err.Error(), "allw-dj-n1")
+}
 
+func TestWaitCronVariants(t *testing.T) {
 	t.Run("DaemonCronJob two-stage wait with 0 nodes succeeds", func(t *testing.T) {
 		dcj := &daemonjobv1.DaemonCronJob{Name: "cron", Namespace: "ops", UID: types.UID("dcj-1")}
 		bj := &batchv1.Job{
@@ -272,11 +268,7 @@ func TestWaitScenarios(t *testing.T) {
 		}
 		fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).WithObjects(dcj, bj).Build()
 		err := kube.Wait(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonCronJob, Name: "cron"}, "ops", kube.WaitOptions{
-			For:          kube.WaitForComplete,
-			Run:          "cron-run-1",
-			FailFast:     true,
-			Timeout:      1 * time.Second,
-			PollInterval: 10 * time.Millisecond,
+			For: kube.WaitForComplete, Run: "cron-run-1", FailFast: true, Timeout: 1 * time.Second, PollInterval: 10 * time.Millisecond,
 		}, &bytes.Buffer{})
 		require.NoError(t, err)
 	})
@@ -286,19 +278,14 @@ func TestWaitScenarios(t *testing.T) {
 		mj := &batchv1.Job{
 			Name: "dcjs-n1-manual-r1", Namespace: "ops", UID: types.UID("mj-1"),
 			Labels: map[string]string{
-				controller.DaemonJobLabelDaemonCronJobSetName: "dcjs",
-				controller.DaemonJobLabelRole:                 controller.DaemonJobLabelRoleWorker,
-				controller.DaemonJobLabelNode:                 "n1",
-				daemonjobctl.LabelManualRun:                   "r1",
+				controller.DaemonJobLabelDaemonCronJobSetName: "dcjs", controller.DaemonJobLabelRole: controller.DaemonJobLabelRoleWorker,
+				controller.DaemonJobLabelNode: "n1", daemonjobctl.LabelManualRun: "r1",
 			},
 			Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}},
 		}
 		fc := fake.NewClientBuilder().WithScheme(kube.NewScheme()).WithObjects(dcjs, mj).Build()
 		err := kube.Wait(context.Background(), fc, kube.ResourceRef{Kind: kube.KindDaemonCronJobSet, Name: "dcjs"}, "ops", kube.WaitOptions{
-			Run:          "r1",
-			FailFast:     true,
-			Timeout:      1 * time.Second,
-			PollInterval: 10 * time.Millisecond,
+			Run: "r1", FailFast: true, Timeout: 1 * time.Second, PollInterval: 10 * time.Millisecond,
 		}, &bytes.Buffer{})
 		require.NoError(t, err)
 	})

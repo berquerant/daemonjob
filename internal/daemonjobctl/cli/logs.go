@@ -23,29 +23,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newLogsCmd(opts Options, streams IOStreams) *cobra.Command {
-	var (
-		conn              kube.ConnectionOptions
-		follow            bool
-		role              string
-		nodes             string
-		runSelector       string
-		allRuns           bool
-		container         string
-		allContainers     bool
-		previous          bool
-		tailLines         int64
-		sinceStr          string
-		timestamps        bool
-		prefix            bool
-		maxLogRequests    int
-		podRunningTimeout time.Duration
-	)
-
-	cmd := &cobra.Command{
-		Use:   "logs <kind> <name>",
-		Short: "Fetch or follow aggregated logs from pods belonging to a daemonjob resource",
-		Long: `Connect to a Kubernetes cluster and fetch or follow logs from worker and/or broadcast
+const logsLongHelp = `Connect to a Kubernetes cluster and fetch or follow logs from worker and/or broadcast
 Pods associated with a DaemonJob, DaemonCronJob, or DaemonCronJobSet (read-only).
 
 Inputs:
@@ -85,8 +63,9 @@ Outputs:
 Exit Codes:
   0  All opened log streams finished cleanly (or zero runnable pods in non-follow mode).
   1  Invalid arguments/flags, exceeded --max-log-requests, --pod-running-timeout expired,
-     broadcast Job failed during startup wait, or API/stream error.`,
-		Example: `  # Fetch latest worker logs for a DaemonJob
+     broadcast Job failed during startup wait, or API/stream error.`
+
+const logsExamples = `  # Fetch latest worker logs for a DaemonJob
   daemonjobctl logs dj sample
 
   # Follow worker logs immediately after creation (waits for broadcast -> worker pods)
@@ -96,8 +75,32 @@ Exit Codes:
   daemonjobctl logs dcj nightly --role all --run nightly-run-123
 
   # Filter to two nodes with last 50 lines and timestamps
-  daemonjobctl logs dcjs/hourly --node node-1,node-2 --tail 50 --timestamps`,
-		Args: cobra.RangeArgs(1, 2),
+  daemonjobctl logs dcjs/hourly --node node-1,node-2 --tail 50 --timestamps`
+
+func newLogsCmd(opts Options, streams IOStreams) *cobra.Command {
+	var (
+		conn              kube.ConnectionOptions
+		follow            bool
+		role              string
+		nodes             string
+		runSelector       string
+		allRuns           bool
+		container         string
+		allContainers     bool
+		previous          bool
+		tailLines         int64
+		sinceStr          string
+		timestamps        bool
+		prefix            bool
+		maxLogRequests    int
+		podRunningTimeout time.Duration
+	)
+	cmd := &cobra.Command{
+		Use:     "logs <kind> <name>",
+		Short:   "Fetch or follow aggregated logs from pods belonging to a daemonjob resource",
+		Long:    logsLongHelp,
+		Example: logsExamples,
+		Args:    cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ref, err := kube.ParseResourceArgs(args, true)
 			if err != nil {
@@ -110,26 +113,17 @@ Exit Codes:
 					return fmt.Errorf("invalid --since duration %q: %w", sinceStr, err)
 				}
 			}
-
 			clients, err := opts.ClientFactory(conn)
 			if err != nil {
 				return err
 			}
 			return kube.StreamLogs(cmd.Context(), clients, ref, clients.DefaultNamespace, kube.LogOptions{
-				Role:              strings.ToLower(strings.TrimSpace(role)),
-				Nodes:             splitCommaValues(nodes),
-				Run:               strings.TrimSpace(runSelector),
-				AllRuns:           allRuns,
-				Container:         strings.TrimSpace(container),
-				AllContainers:     allContainers,
-				Follow:            follow,
-				Previous:          previous,
-				TailLines:         tailLines,
-				Since:             since,
-				Timestamps:        timestamps,
-				Prefix:            prefix,
-				MaxLogRequests:    maxLogRequests,
-				PodRunningTimeout: podRunningTimeout,
+				Role: strings.ToLower(strings.TrimSpace(role)), Nodes: splitCommaValues(nodes),
+				Run: strings.TrimSpace(runSelector), AllRuns: allRuns,
+				Container: strings.TrimSpace(container), AllContainers: allContainers,
+				Follow: follow, Previous: previous, TailLines: tailLines, Since: since,
+				Timestamps: timestamps, Prefix: prefix,
+				MaxLogRequests: maxLogRequests, PodRunningTimeout: podRunningTimeout,
 			}, streams.Out, streams.ErrOut)
 		},
 	}

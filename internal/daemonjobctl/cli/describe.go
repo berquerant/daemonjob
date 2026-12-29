@@ -23,20 +23,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newDescribeCmd(opts Options, streams IOStreams) *cobra.Command {
-	var (
-		conn        kube.ConnectionOptions
-		verbose     bool
-		nodes       string
-		runSelector string
-		allEvents   bool
-		output      string
-	)
-
-	cmd := &cobra.Command{
-		Use:   "describe <kind> <name>",
-		Short: "Display detailed diagnostics, relationship metadata, termination logs, and events",
-		Long: `Connect to a Kubernetes cluster and print a comprehensive diagnostic report for a single
+const describeLongHelp = `Connect to a Kubernetes cluster and print a comprehensive diagnostic report for a single
 DaemonJob, DaemonCronJob, or DaemonCronJobSet (read-only).
 
 Inputs:
@@ -75,16 +62,32 @@ Outputs:
 
 Exit Codes:
   0  Diagnostic output rendered successfully.
-  1  Invalid arguments/flags, kubeconfig error, resource not found, or API failure.`,
-		Example: `  # Default two-tier describe (auto-expands failing/abnormal workers only)
+  1  Invalid arguments/flags, kubeconfig error, resource not found, or API failure.`
+
+const describeExamples = `  # Default two-tier describe (auto-expands failing/abnormal workers only)
   daemonjobctl describe dj sample
 
   # Expand full metadata for specific nodes and show every event
   daemonjobctl describe dcj/nightly --node worker-1,worker-2 --all-events
 
   # Expand every worker and serialize as YAML
-  daemonjobctl describe dcjs/hourly --verbose -o yaml`,
-		Args: cobra.RangeArgs(1, 2),
+  daemonjobctl describe dcjs/hourly --verbose -o yaml`
+
+func newDescribeCmd(opts Options, streams IOStreams) *cobra.Command {
+	var (
+		conn        kube.ConnectionOptions
+		verbose     bool
+		nodes       string
+		runSelector string
+		allEvents   bool
+		output      string
+	)
+	cmd := &cobra.Command{
+		Use:     "describe <kind> <name>",
+		Short:   "Display detailed diagnostics, relationship metadata, termination logs, and events",
+		Long:    describeLongHelp,
+		Example: describeExamples,
+		Args:    cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ref, err := kube.ParseResourceArgs(args, true)
 			if err != nil {
@@ -96,19 +99,16 @@ Exit Codes:
 			default:
 				return fmt.Errorf("unsupported output format %q (supported: text, json, yaml)", output)
 			}
-
 			clients, err := opts.ClientFactory(conn)
 			if err != nil {
 				return err
 			}
 			item, err := kube.Inspect(cmd.Context(), clients.Client, ref, clients.DefaultNamespace, kube.CollectOptions{
-				IncludeEvents: true,
-				IncludeNodes:  true,
+				IncludeEvents: true, IncludeNodes: true,
 			})
 			if err != nil {
 				return err
 			}
-
 			switch format {
 			case formatJSON:
 				return kube.RenderJSON(streams.Out, item)
@@ -116,10 +116,7 @@ Exit Codes:
 				return kube.RenderYAML(streams.Out, item)
 			default:
 				return kube.RenderDescribe(streams.Out, item, kube.DescribeOptions{
-					Verbose:   verbose,
-					Nodes:     splitCommaValues(nodes),
-					Run:       runSelector,
-					AllEvents: allEvents,
+					Verbose: verbose, Nodes: splitCommaValues(nodes), Run: runSelector, AllEvents: allEvents,
 				}, time.Now())
 			}
 		},

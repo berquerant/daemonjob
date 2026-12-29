@@ -23,20 +23,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newWaitCmd(opts Options, streams IOStreams) *cobra.Command {
-	var (
-		conn     kube.ConnectionOptions
-		waitFor  string
-		runSel   string
-		nodes    string
-		failFast bool
-		timeout  time.Duration
-	)
-
-	cmd := &cobra.Command{
-		Use:   "wait <kind> <name>",
-		Short: "Wait for a daemonjob resource or run to reach a target state",
-		Long: `Connect to a Kubernetes cluster and wait until a DaemonJob, DaemonCronJob, or
+const waitLongHelp = `Connect to a Kubernetes cluster and wait until a DaemonJob, DaemonCronJob, or
 DaemonCronJobSet (or one of its runs) satisfies the requested condition (read-only).
 
 Inputs:
@@ -78,8 +65,9 @@ Outputs:
 
 Exit Codes:
   0  Target condition satisfied with zero failed target Jobs.
-  1  Invalid flags, resource failure (Degraded/JobFailed), no --node match, timeout, or API error.`,
-		Example: `  # Wait for a DaemonJob to complete (fail-fast on Degraded)
+  1  Invalid flags, resource failure (Degraded/JobFailed), no --node match, timeout, or API error.`
+
+const waitExamples = `  # Wait for a DaemonJob to complete (fail-fast on Degraded)
   daemonjobctl wait dj sample
 
   # Wait until all worker Jobs finish even if one fails
@@ -89,8 +77,23 @@ Exit Codes:
   daemonjobctl wait dcj nightly --for complete --run next
 
   # Wait for a specific manual run of DaemonCronJobSet on one node
-  daemonjobctl wait dcjs/hourly --run 20261229-120000-abcd --node node-1`,
-		Args: cobra.RangeArgs(1, 2),
+  daemonjobctl wait dcjs/hourly --run 20261229-120000-abcd --node node-1`
+
+func newWaitCmd(opts Options, streams IOStreams) *cobra.Command {
+	var (
+		conn     kube.ConnectionOptions
+		waitFor  string
+		runSel   string
+		nodes    string
+		failFast bool
+		timeout  time.Duration
+	)
+	cmd := &cobra.Command{
+		Use:     "wait <kind> <name>",
+		Short:   "Wait for a daemonjob resource or run to reach a target state",
+		Long:    waitLongHelp,
+		Example: waitExamples,
+		Args:    cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ref, err := kube.ParseResourceArgs(args, true)
 			if err != nil {
