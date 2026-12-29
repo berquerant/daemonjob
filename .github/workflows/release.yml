@@ -209,16 +209,38 @@ jobs:
           package_file: ${{ steps.package-chart.outputs.package_file }}
           remote: oci://ghcr.io/berquerant/daemonjob/charts/daemonjob
         run: helm push "$package_file" "$remote"
+      - name: Build daemonjobctl binaries
+        env:
+          version: ${{ needs.init.outputs.version }}
+        run: ./hack/build-daemonjobctl.sh "$PACKAGE" "$version"
+      - name: Prepare release checksums
+        env:
+          version: ${{ needs.init.outputs.version }}
+        run: |
+          set -euo pipefail
+          cp manifests/install.yaml "${PACKAGE}/install.yaml"
+          (
+            cd "$PACKAGE"
+            files=("daemonjob-${version}.tgz" "install.yaml" "daemonjobctl_${version}_"*)
+            LC_ALL=C sha256sum "${files[@]}" > checksums.txt
+          )
       - name: Create release
         run: |
+          set -euo pipefail
           extra_args=()
           if [ "$prerelease" = "true" ] ; then
             extra_args+=(--prerelease)
           fi
-          gh release create "$ref" --verify-tag --generate-notes "${extra_args[@]}" "$package_file" "$manifest_file"
+          assets=(
+            "$package_file"
+            "${PACKAGE}/install.yaml"
+            "${PACKAGE}/daemonjobctl_${version}_"*
+            "${PACKAGE}/checksums.txt"
+          )
+          gh release create "$ref" --verify-tag --generate-notes "${extra_args[@]}" "${assets[@]}"
         env:
           GH_TOKEN: ${{ github.token }}
           ref: ${{ github.ref_name }}
+          version: ${{ needs.init.outputs.version }}
           prerelease: ${{ needs.init.outputs.prerelease }}
           package_file: ${{ steps.package-chart.outputs.package_file }}
-          manifest_file: manifests/install.yaml
