@@ -25,4 +25,11 @@ const (
 	DefaultImage     = "debian:trixie-slim"
 	DefaultShell     = "bash"
 	DefaultCommand   = "echo Hello from node"
+
+	// LabelManualRun groups Jobs created by a single `daemonjobctl trigger` invocation.
+	LabelManualRun = "daemonjob.berquerant.github.io/manual-run"
+	// AnnotationCronJobInstantiate is the standard Kubernetes annotation marking manually created Jobs.
+	AnnotationCronJobInstantiate = "cronjob.kubernetes.io/instantiate"
+	// InstantiateManual is the value assigned to AnnotationCronJobInstantiate for manual triggers.
+	InstantiateManual = "manual"
 )

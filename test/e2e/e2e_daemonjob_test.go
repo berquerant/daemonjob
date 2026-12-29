@@ -30,5 +30,6 @@ func daemonJobTestcases() []utils.Testcase {
 		daemonCronJobFailjobBeforeAddNode(),
 		daemonCronJobSetSamplesBeforeAddNode(),
 		daemonCronJobSetNodeSelectorBeforeAddNode(),
+		daemonjobctlSamplesBeforeAddNode(),
 	}
 }
