@@ -13,6 +13,5 @@
 // limitations under the License.
 
 // Package utils provides shared command wrappers, dynamic node test suite
-// orchestration, CertManager lifecycle helpers, and Gomega assertions for
-// end-to-end tests.
+// orchestration, and Gomega assertions for end-to-end tests.
 package utils

@@ -17,9 +17,8 @@ spec:
       tlsConfig:
         # WARNING: insecureSkipVerify: true is for development/testing only because it disables
         # TLS certificate verification and exposes the metrics scrape (and bearer token) to MITM attacks.
-        # For production environments, manage certificates with cert-manager and enable the patch at
-        # config/prometheus/monitor_tls_patch.yaml (via config/prometheus/kustomization.yaml),
-        # which sets insecureSkipVerify: false and mounts the 'metrics-server-cert' secret.
+        # For production environments, supply TLS certificates via --metrics-cert-path
+        # and configure tlsConfig with insecureSkipVerify: false and a trusted CA.
         insecureSkipVerify: true
   selector:
     matchLabels:

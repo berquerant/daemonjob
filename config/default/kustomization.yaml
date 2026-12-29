@@ -21,7 +21,7 @@ resources:
 # [METRICS] Expose the controller manager metrics service.
 - metrics_service.yaml
 # Optional overlays (uncomment as needed):
-# - ../prometheus       # Enable Prometheus ServiceMonitor (pair with config/prometheus/monitor_tls_patch.yaml in production)
+# - ../prometheus       # Enable Prometheus ServiceMonitor (configure TLS verification in production)
 # - ../network-policy   # Restrict /metrics access via NetworkPolicy
 
 patches:
@@ -30,7 +30,3 @@ patches:
 - path: manager_metrics_patch.yaml
   target:
     kind: Deployment
-# [METRICS-WITH-CERTS] Uncomment to mount cert-manager certificates for the metrics server.
-# - path: cert_metrics_manager_patch.yaml
-#   target:
-#     kind: Deployment
