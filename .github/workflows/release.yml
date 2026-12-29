@@ -2,6 +2,10 @@ name: Release
 
 permissions: {}
 
+env:
+  # Keep in sync with [env].IMAGE_REGISTRY in mise.toml (publish/merge-images skip mise-action).
+  IMAGE_REGISTRY: ghcr.io/berquerant/daemonjob
+
 on:
   push:
     tags:
