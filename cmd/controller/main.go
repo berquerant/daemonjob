@@ -190,7 +190,7 @@ func buildMetricsServerOptions(cfg *controllerConfig, tlsOpts []func(*tls.Config
 		opts.FilterProvider = filters.WithAuthenticationAndAuthorization
 	}
 	// If no certificate is specified, controller-runtime generates self-signed certificates
-	// for the metrics server. For production, supply cert-manager certificates via --metrics-cert-path.
+	// for the metrics server. For production, supply TLS certificates via --metrics-cert-path.
 	if len(cfg.metricsCertPath) > 0 {
 		setupLog.Info("Initializing metrics certificate watcher using provided certificates",
 			"metrics-cert-path", cfg.metricsCertPath,

@@ -25,17 +25,6 @@
       "matchStrings": [
         "import: \"sigs.k8s.io/logtools/logcheck/gclplugin\"\\s+version: (?<currentValue>.*)"
       ]
-    },
-    {
-      "customType": "regex",
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "cert-manager/cert-manager",
-      "managerFilePatterns": [
-        "/^mise\\.toml$/"
-      ],
-      "matchStrings": [
-        "CERTMANAGER_VERSION = \"(?<currentValue>[^\"]+)\""
-      ]
     }
   ],
   "extends": [

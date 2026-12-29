@@ -11,7 +11,7 @@ The E2E suite verifies the full operator lifecycle—controller deployment, metr
 | File(s) | Scope |
 |---|---|
 | `doc.go` | Package-level Go documentation comment. |
-| `e2e_suite_test.go` | Ginkgo entrypoint (`TestE2E`), `kubectl` `kuberc` isolation, and optional CertManager setup/teardown. |
+| `e2e_suite_test.go` | Ginkgo entrypoint (`TestE2E`) and `kubectl` `kuberc` isolation. |
 | `e2e_test.go` | Controller manager health, readiness, and authenticated metrics endpoint verification. |
 | `e2e_daemonjob_test.go`, `e2e_daemonjob_sample_test.go`, `e2e_daemonjob_node_selector_test.go`, `e2e_daemonjob_failjob_test.go` | `DaemonJob` end-to-end execution, node selector filtering, and failed-job status propagation. |
 | `e2e_daemoncronjob_sample_test.go`, `e2e_daemoncronjob_node_selector_test.go`, `e2e_daemoncronjob_failjob_test.go` | `DaemonCronJob` scheduled broadcast execution, node selector filtering, and failure scenarios. |
@@ -24,7 +24,6 @@ The E2E suite verifies the full operator lifecycle—controller deployment, metr
 | Variable | Default | Purpose |
 |---|---|---|
 | `KUBECTL_KUBERC` | `false` | Disables local `kubectl` `kuberc` files for consistent test execution; set `true` to opt in. |
-| `ENABLE_CERT_MANAGER` | `false` | Set `true` to install CertManager in `BeforeSuite` and clean it up in `AfterSuite`. |
 
 ## Running E2E Tests
 
